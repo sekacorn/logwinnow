@@ -111,7 +111,8 @@ void Miner::learn(const Tokens& line) {
 }
 
 void PositionValues::observe(const std::string& token, bool candidate, bool masked) {
-    if (baseline.size() == 4 || std::find(baseline.begin(), baseline.end(), token) != baseline.end()) {
+    if (baseline.size() == baseline_storage_limit ||
+        std::find(baseline.begin(), baseline.end(), token) != baseline.end()) {
         return;
     }
     if (!candidate) {
@@ -128,7 +129,7 @@ void PositionValues::observe(const std::string& token, bool candidate, bool mask
             return;
         }
     }
-    if (added.size() < 5) {
+    if (added.size() < max_new_values) {
         added.push_back({token, 1});
     } else {
         more = true;
@@ -137,6 +138,9 @@ void PositionValues::observe(const std::string& token, bool candidate, bool mask
 
 void Miner::count(const Tokens& line, const std::filesystem::path& path, bool candidate,
                   const std::vector<bool>& masked) {
+    if (candidate && masked.size() != line.size()) {
+        throw std::invalid_argument("Expected one mask flag per candidate token");
+    }
     const auto branch = tree.find(line.size());
     if (branch != tree.end()) {
         const auto leaf = branch->second.find(leaf_key(line));
@@ -146,7 +150,7 @@ void Miner::count(const Tokens& line, const std::filesystem::path& path, bool ca
                 ++(candidate ? record.counts.candidate : record.counts.baseline);
                 for (auto& values : record.wildcards) {
                     const auto i = values.position - 1;
-                    values.observe(line[i], candidate, !masked.empty() && masked.at(i));
+                    values.observe(line[i], candidate, candidate && masked[i]);
                 }
                 return;
             }

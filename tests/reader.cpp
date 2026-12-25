@@ -10,9 +10,14 @@
 using namespace logwinnow;
 using namespace std::string_literals;
 
-int main() {
+static void tests() {
     TestFiles files("reader");
     const auto path = files.write("input file.log", "");
+    {
+        TestFiles other("reader");
+        check(other.directory != files.directory, "test directories must be unique");
+    }
+    check(std::filesystem::exists(path), "another test removed an existing file");
     const auto skip = [](std::string_view) {};
     check(read_lines(path, skip) == 0, "empty");
     const std::string big(1024 * 1024, 'a');
@@ -38,4 +43,8 @@ int main() {
     reject(files.directory);
     reject(files.directory / "missing");
     check(read_lines(path, skip) == 5, "no extra line after LF");
+}
+
+int main() {
+    return run_tests(tests);
 }

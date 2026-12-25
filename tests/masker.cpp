@@ -6,7 +6,7 @@
 
 using namespace logwinnow;
 
-int main() {
+static void tests() {
     auto expect = [](const std::string& line, const Tokens& expected) {
         check(tokenize(line) == expected, line);
     };
@@ -32,4 +32,8 @@ int main() {
     check(severity(tokenize("a b c d e f g Warn")) == "WARN", "eighth");
     check(severity(tokenize("a b c d e f g h Warn")) == "none", "ninth");
     check(severity({"ERRORS"}) == "none", "whole word");
+}
+
+int main() {
+    return run_tests(tests);
 }

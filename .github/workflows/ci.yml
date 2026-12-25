@@ -15,7 +15,7 @@ jobs:
       matrix:
         sanitize: ["OFF", "ON"]
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - name: Add the MSVC AddressSanitizer runtime to PATH
         if: matrix.sanitize == 'ON'
         shell: pwsh
@@ -46,7 +46,7 @@ jobs:
       CXX: ${{ matrix.compiler }}
       UBSAN_OPTIONS: halt_on_error=1:print_stacktrace=1
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - run: cmake -S . -B build -DCMAKE_BUILD_TYPE=RelWithDebInfo -DLOGWINNOW_SANITIZE=${{ matrix.sanitize }}
       - run: cmake --build build --parallel
       - run: ctest --test-dir build --output-on-failure

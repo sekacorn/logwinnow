@@ -19,8 +19,10 @@ constexpr View help = R"(Usage: logwinnow diff <baseline> <candidate> [options]
 
   --format text|json       Output format (default text)
   --threshold <ratio>      Minimum change factor above 1 (default 2)
-  --min-count <n>          Minimum count (default 5): either file for changed,
-                           baseline for value
+  --min-count <n>          Minimum count for changed in either file (default 5)
+                           For value, the minimum baseline template count is
+                           n times the number of distinct baseline tokens (1 to 3)
+                           at the position.
   --similarity <0..1>      Minimum template score (default 0.7)
   --fail-on <list>         Comma-separated categories: new,missing,changed,value
   --verbose                Write totals to standard error

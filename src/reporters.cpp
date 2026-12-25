@@ -36,9 +36,28 @@ std::size_t utf8_length(std::string_view s) {
     return n;
 }
 
+bool unsafe_unicode(unsigned code) {
+    return (code >= 0x80 && code <= 0x9f) || code == 0x061c ||
+           code == 0x200e || code == 0x200f ||
+           (code >= 0x2028 && code <= 0x202e) || (code >= 0x2066 && code <= 0x2069);
+}
+
 void write_string(std::ostream& out, std::string_view s, bool json) {
     constexpr std::string_view hex = "0123456789ABCDEF";
     while (!s.empty()) {
+        std::size_t run = 0;
+        while (run < s.size()) {
+            const auto byte = static_cast<unsigned char>(s[run]);
+            if (byte < 32 || byte > 126 || (json && (byte == '"' || byte == '\\'))) {
+                break;
+            }
+            ++run;
+        }
+        if (run) {
+            out.write(s.data(), static_cast<std::streamsize>(run));
+            s.remove_prefix(run);
+            continue;
+        }
         const auto c = static_cast<unsigned char>(s.front());
         const auto n = utf8_length(s);
         if (!n || c < 32 || c == 127) {
@@ -48,11 +67,20 @@ void write_string(std::ostream& out, std::string_view s, bool json) {
                 out << "\\x";
             }
             out << hex[c / 16] << hex[c % 16];
+        } else if (n == 1) {
+            // Only a JSON quote or backslash can reach this branch.
+            out << '\\' << s.front();
         } else {
-            if (json && (c == '"' || c == '\\')) {
-                out << '\\';
+            unsigned code = c & (0x7fu >> n);
+            for (std::size_t i = 1; i < n; ++i) {
+                code = (code << 6) | (s[i] & 0x3f);
             }
-            out << s.substr(0, n);
+            if (unsafe_unicode(code)) {
+                out << "\\u" << hex[code >> 12] << hex[(code >> 8) & 15]
+                    << hex[(code >> 4) & 15] << hex[code & 15];
+            } else {
+                out << s.substr(0, n);
+            }
         }
         s.remove_prefix(n ? n : 1);
     }
@@ -109,7 +137,7 @@ void report_text(std::ostream& out, Counts totals, const std::vector<Result>& re
     out << "Lines: baseline=" << totals.baseline << " candidate=" << totals.candidate << '\n';
     for (const auto& r : results) {
         out << category_name(r.category) << "  ";
-        write_string(out, r.text, false);
+        write_string(out, *r.text, false);
         out << "\n  severity=" << r.severity
             << "  counts=" << r.counts.baseline << " -> " << r.counts.candidate
             << "  shares=" << r.baseline_share << " -> " << r.candidate_share
@@ -140,7 +168,7 @@ void report_json(std::ostream& out, Counts totals, const std::vector<Result>& re
         }
         first = false;
         out << "{\"category\":\"" << category_name(r.category) << "\",\"template\":\"";
-        write_string(out, r.text, true);
+        write_string(out, *r.text, true);
         out << "\",\"severity\":\"" << r.severity
             << "\",\"baseline_count\":" << r.counts.baseline
             << ",\"candidate_count\":" << r.counts.candidate

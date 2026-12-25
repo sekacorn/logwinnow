@@ -24,18 +24,26 @@ std::vector<Result> compare(const std::vector<Template>& patterns, Counts totals
         }
         Result result{id, Category::changed, {}, patterns[id].severity, counts, share(a, totals.baseline),
                       share(b, totals.candidate), {}, {}};
+        // Render only templates that produce a result.
+        const auto ensure_text = [&]() {
+            if (!result.text) {
+                result.text = std::make_shared<const std::string>(patterns[id].text());
+            }
+        };
         if (!a) {
             result.category = Category::added;
         } else if (!b) {
             result.category = Category::missing;
         } else {
-            if (a >= minimum) {
-                for (const auto& values : patterns[id].wildcards) {
-                    if (values.total) {
-                        results.push_back({id, Category::value, patterns[id].text(), patterns[id].severity,
-                                           {0, values.total}, 0, share(values.total, totals.candidate),
-                                           {}, {}, values});
-                    }
+            for (const auto& values : patterns[id].wildcards) {
+                const auto distinct = values.baseline.size();
+                // Divide to avoid overflow in minimum * distinct.
+                if (values.total && distinct >= 1 && distinct <= PositionValues::max_stable_values &&
+                    a / distinct >= minimum) {
+                    ensure_text();
+                    results.push_back({id, Category::value, result.text, patterns[id].severity,
+                                       {0, values.total}, 0, share(values.total, totals.candidate),
+                                       {}, {}, values});
                 }
             }
             if (std::max(a, b) < minimum) {
@@ -50,12 +58,12 @@ std::vector<Result> compare(const std::vector<Template>& patterns, Counts totals
             result.ratio = static_cast<double>(after / before);
             result.direction = after > before ? "increase" : "decrease";
         }
-        result.text = patterns[id].text();
+        ensure_text();
         results.push_back(std::move(result));
     }
     std::sort(results.begin(), results.end(), [](const Result& a, const Result& b) {
-        const auto left = std::tie(a.category, a.text, a.severity);
-        const auto right = std::tie(b.category, b.text, b.severity);
+        const auto left = std::tie(a.category, *a.text, a.severity);
+        const auto right = std::tie(b.category, *b.text, b.severity);
         if (left != right) {
             return left < right;
         }

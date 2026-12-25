@@ -6,7 +6,7 @@
 
 using namespace logwinnow;
 
-int main() {
+static void tests() {
     const Counts equal{100, 100};
     check(compare({}, {}).empty(), "empty");
     check(compare({{{"a"}, {10, 10000}}}, {100, 100000}).empty(), "equal shares");
@@ -29,4 +29,8 @@ int main() {
                                  {{"same"}, {0, 1}, "ERROR"}}, equal);
     check(levels.size() == 3 && levels[0].id == 1 && levels[1].id == 2 && levels[2].id == 0,
           "severity before template ID for equal text");
+}
+
+int main() {
+    return run_tests(tests);
 }

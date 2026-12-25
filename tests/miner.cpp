@@ -7,7 +7,7 @@
 
 using namespace logwinnow;
 
-int main() {
+static void tests() {
     TestFiles files("miner");
     auto pair = [&](const std::string& a, const std::string& b, std::size_t expected,
                     double limit = 0.7) {
@@ -68,15 +68,68 @@ int main() {
     check(values(three, three).empty(), "identical stable wildcard");
     Tokens added{"cal", "z", "y", "x", "w", "v"};
     check(values({"amy", "cal", "bob", "dan", "bob"}, added).empty(), "four baseline values");
-    const auto five = values(three, added);
+    Tokens fifteen = three;
+    fifteen.resize(15, "amy");
+    check(values(fifteen, fifteen).empty(), "identical files with three stable values in 15 lines");
+    Tokens twenty;
+    for (const auto name : {"amy", "bob", "cal", "dan"}) {
+        twenty.insert(twenty.end(), 5, name);
+    }
+    check(values(twenty, {"newcomer"}).empty(), "four values in 20 lines must be unstable");
+
+    const auto five = values(fifteen, added);
     check(five.size() == 1 && five[0].values && five[0].values->baseline == Tokens{"amy", "cal", "bob"}
           && five[0].values->added.size() == 5 && !five[0].values->more, "three baseline, five new");
     added.insert(added.end(), {"u", "z", "u"});
-    const auto six = values(three, added);
+    const auto six = values(fifteen, added);
     const auto& details = six.at(0).values.value();
     check(six.size() == 1 && six[0].counts.candidate == 8 && details.more && details.added.size() == 5
           && details.added.front().value == "z" && details.added.front().count == 2
           && details.added.back().value == "v", "six new values and repeats after overflow");
+
+    for (std::size_t distinct = 1; distinct <= 3; ++distinct) {
+        Tokens baseline(5 * distinct - 1, "amy");
+        if (distinct >= 2) {
+            baseline[0] = "bob";
+        }
+        if (distinct == 3) {
+            baseline[1] = "cal";
+        }
+        const auto label = std::to_string(distinct) + " different baseline tokens";
+        check(values(baseline, {"newcomer"}).empty(), "below minimum for " + label);
+        baseline.push_back("amy");
+        const auto at_limit = values(baseline, {"newcomer"});
+        check(at_limit.size() == 1 && at_limit[0].category == Category::value,
+              "at minimum for " + label);
+    }
+    check(values(three, {"newcomer"}).empty(), "five lines cannot establish three tokens");
+
+    for (const Tokens& below : {Tokens{"amy", "bob", "amy"},
+                                Tokens{"amy", "bob", "cal", "amy", "bob"}}) {
+        check(values(below, {"newcomer"}, 2).empty(), "below the limit with --min-count 2");
+        auto enough = below;
+        enough.push_back("amy");
+        const auto result = values(enough, {"newcomer"}, 2);
+        check(result.size() == 1 && result[0].category == Category::value,
+              "at the limit with --min-count 2");
+    }
+
+    std::string baseline;
+    for (int i = 0; i < 10; ++i) {
+        baseline += "INFO payment ";
+        baseline += i % 2 ? "gateway" : "service";
+        baseline += " returned status ";
+        baseline += i % 3 == 0 ? "pending" : (i % 3 == 1 ? "ok" : "retry");
+        baseline += " today\n";
+    }
+    Miner mixed;
+    const auto mixed_totals = mine(mixed, files.write("mixed before", baseline),
+                                   files.write("mixed after", "INFO payment worker returned status failed today\n"));
+    const auto mixed_results = compare(mixed.templates(), mixed_totals);
+    check(mixed.templates().size() == 1 && mixed.templates()[0].wildcards.size() == 2 &&
+          mixed_results.size() == 1 && mixed_results[0].category == Category::value &&
+          mixed_results[0].position() == 3 && mixed_results[0].values->added.at(0).value == "worker",
+          "only the two-token position is stable in ten lines");
 
     Miner multiple;
     const auto totals = mine(multiple, files.write("multiple before", ok + "\n" + ok),
@@ -86,6 +139,9 @@ int main() {
     check(both.size() == 4 && both[0].category == Category::added && both[1].category == Category::changed
           && both[2].position() == 3 && both[3].position() == 6 && both[2].candidate_share == 0.25,
           "frequency change followed by two positions in token order");
+
+    check(both[1].text && both[1].text == both[2].text && both[2].text == both[3].text,
+          "frequency and value results share the template text");
 
     Miner miner;
     miner.learn({"<TIME>", "INFO", "<IP>"});
@@ -99,7 +155,13 @@ int main() {
     evolving.learn(original);
     evolving.learn({"a", "x", "y", "d", "e"});
     evolving.learn({"a", "b", "c", "z", "e"});
-    evolving.count(original, "recount", false);
+    try {
+        evolving.count(original, "recount", true, {});
+        check(false, "missing candidate mask flags accepted");
+    } catch (const std::invalid_argument&) {
+        check(evolving.templates()[1].counts.candidate == 0, "invalid candidate counted");
+    }
+    evolving.count(original, "recount", false, {});
     check(evolving.templates().size() == 2 && evolving.templates()[1].counts.baseline == 1,
           "discard exact entry on first wildcard");
     evolving.learn(original);
@@ -108,16 +170,20 @@ int main() {
     Miner ties(0.5);
     ties.learn({"same", "red", "a", "b"});
     ties.learn({"same", "blue", "c", "d"});
-    ties.count({"same", "red", "c", "other"}, "tie", false);
+    ties.count({"same", "red", "c", "other"}, "tie", false, {});
     check(ties.templates()[0].counts.baseline == 1, "oldest template wins a tie");
     miner.learn({});
     check(miner.similarity(1, {}) == 1, "empty");
     miner.learn({"literal", "<*>"});
     check(miner.templates()[2].tokens.back().has_value(), "literal wildcard");
     try {
-        miner.count({"changed"}, "changed.log", false);
+        miner.count({"changed"}, "changed.log", false, {});
         check(false, "unmatched line accepted");
     } catch (const std::runtime_error& error) {
         check(std::string(error.what()).find("changed.log") != std::string::npos, "unmatched line");
     }
+}
+
+int main() {
+    return run_tests(tests);
 }

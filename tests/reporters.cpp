@@ -9,7 +9,7 @@
 using namespace logwinnow;
 using namespace std::string_literals;
 
-int main() {
+static void tests() {
     std::ostringstream empty;
     report_json(empty, {}, {});
     check(empty.str() == "{\"baseline_lines\":0,\"candidate_lines\":0,\"results\":[]}\n", "empty");
@@ -40,6 +40,29 @@ int main() {
     report_text(value_text, {5, 5}, escaped);
     check(value_text.str().find(R"(baseline_values=[a\x00\xFF]  new_values=[b"\\x01: 1])")
           != std::string::npos, value_text.str());
+
+    // Include both ends and both neighbors of each range. DEL keeps its ASCII escape.
+    const std::string original =
+        "\x7f\xc2\x80\xc2\x9f\u00a0\u061b\u061c\u061d\u200d\u200e\u200f\u2010"
+        "\u2027\u2028\u202e\u202f\u2065\u2066\u2069\u206a\u00e9\u65e5\u672c\U0001f642";
+    const std::string expected =
+        "\\u0080\\u009F\u00a0\u061b\\u061C\u061d\u200d\\u200E\\u200F\u2010"
+        "\u2027\\u2028\\u202E\u202f\u2065\\u2066\\u2069\u206a\u00e9\u65e5\u672c\U0001f642";
+    PositionValues unicode{2};
+    unicode.observe("old" + original, false, false);
+    unicode.observe("new" + original, true, false);
+    const auto unicode_results = compare({{{"fixed" + original, std::nullopt}, {5, 5}, "none", {unicode}}},
+                                         {5, 5});
+    std::ostringstream unicode_json;
+    std::ostringstream unicode_text;
+    report_json(unicode_json, {5, 5}, unicode_results);
+    report_text(unicode_text, {5, 5}, unicode_results);
+    for (const std::string prefix : {"fixed", "old", "new"}) {
+        check(unicode_json.str().find(prefix + "\\u007F" + expected) != std::string::npos,
+              "JSON Unicode escapes for " + prefix);
+        check(unicode_text.str().find(prefix + "\\x7F" + expected) != std::string::npos,
+              "text Unicode escapes for " + prefix);
+    }
 
     const Counts large{500000, 500000};
     const auto small_change = compare({{{"event"}, {250000, 250001}}}, large, 1.000001);
@@ -78,4 +101,8 @@ int main() {
         R"("position":null,"baseline_values":null,"new_values":null,"more_values":null}]})"
         "\n";
     check(full_json.str() == expected_json, full_json.str());
+}
+
+int main() {
+    return run_tests(tests);
 }

@@ -51,7 +51,7 @@ Use quotation marks around a path that contains spaces.
 | --- | --- | --- |
 | `--format text\|json` | Select the report format. | `text` |
 | `--threshold <ratio>` | Set the minimum factor for a frequency change. Use a finite number greater than 1. | `2` |
-| `--min-count <n>` | For `changed`, apply this minimum to either file. For `value`, apply it to the baseline template count. Use a positive integer. | `5` |
+| `--min-count <n>` | For `changed`, apply this minimum to either file. For `value`, multiply it by the number of different baseline tokens at the position. Use a positive integer. | `5` |
 | `--similarity <score>` | Set the minimum score for a template match. Use a finite number from 0 through 1. | `0.7` |
 | `--fail-on <list>` | Select one or more categories. Separate the names with commas. | No categories |
 | `--verbose` | Write file and template counts to standard error. | Off |
@@ -216,8 +216,12 @@ The tool does not need to keep all input lines in memory.
 Use the selected template in the second pass. Do not change template selection.
 For each wildcard position, keep the first four different baseline tokens after masking.
 Keep them in order of first occurrence. Stop at four because the position is then unstable.
-A stable position has one to three different baseline tokens and a baseline template count
-of at least `--min-count`.
+A stable position has one to three different baseline tokens.
+The baseline template count must be at least `--min-count` times the number of different
+baseline tokens at that position. The default limits are 5, 10, and 15 lines, respectively.
+Apply the limit to the total count for the template. Individual token counts can differ.
+To prevent integer overflow, divide the baseline template count by the number of different
+tokens with integer division. The quotient must be at least `--min-count`.
 
 At each stable position, compare the candidate token with the stored baseline tokens.
 Ignore a candidate token if it contains an ASCII digit or any label that the tokenizer
@@ -292,9 +296,21 @@ For `value`, use the token number (starting at 1) for `position`, an array of st
 and a Boolean for `more_values`. In text, add one line with the position, baseline values,
 new values with counts, and the overflow flag. Apply the template escape rules to all values.
 An empty result has an empty array.
-Keep valid UTF-8. Show each invalid byte as `\xHH` in the display text.
-Apply JSON string escapes to the display text when you write JSON.
-Escape control characters in both formats.
+Treat log content as untrusted. In template text and all values, write each of the
+following Unicode characters as `\uXXXX` with four uppercase hexadecimal digits in both formats.
+
+- U+0080 through U+009F
+- U+061C, U+200E, and U+200F
+- U+2028 through U+202E
+- U+2066 through U+2069
+
+Use a single backslash for each Unicode escape in JSON so that a parser restores the character.
+For ASCII control characters (0 through 31 and 127), keep `\xHH` in text and `\u00HH` in JSON.
+Show each invalid byte as `\xHH` in display text. Escape its backslash in JSON.
+Keep all other valid UTF-8 unchanged. Escape quotes and backslashes in JSON strings.
+Write each consecutive run of printable ASCII that needs no escape in one operation.
+Create the template text once per reported template. Share its immutable storage across all
+results for that template. Keep the text valid for the lifetime of the results.
 
 | Exit code | Condition |
 | --- | --- |
@@ -387,7 +403,7 @@ Use CMake and MSVC on native Windows for development. Do not use WSL.
 Run CTest on Windows in a normal build and in a separate build with MSVC AddressSanitizer.
 Apply the warning options to the tool and the tests.
 
-Add a GitHub Actions workflow with the following jobs.
+Use `actions/checkout@v5` in each GitHub Actions job.
 Build the project and run the full CTest suite in each job.
 
 | System | Compiler | Warning and conformance options | Sanitizer options |
@@ -418,6 +434,12 @@ Check the number of templates in the shared tree before report filters apply.
 
 Create all test logs in the test code. Write the exact input bytes in binary mode.
 Include directory names and file names with spaces.
+Each TestFiles object must create a new directory and remove only the directory it created.
+Use a shared helper in all C++ test programs to catch exceptions at the entry point.
+Let local objects release their resources. Write the failure message to standard error
+and return a nonzero exit code.
+Test the ends of each Unicode range and the adjacent characters in templates and values.
+Check that a JSON parser restores the original characters.
 Test file changes at the module level. Modify the file after the first pass returns.
 Do not add a command-line test hook. Do not use timing or delays.
 
@@ -472,7 +494,9 @@ Do not add a command-line test hook. Do not use timing or delays.
 
 Test 100 baseline payment lines with `ok` and 99 candidate lines with `ok` plus one with `failed`.
 Check both complete reports and exit codes for `--fail-on value` and `--fail-on new`.
-Test three and four baseline values, five and six new values, and counts just below and at the minimum.
+Test three and four baseline values and five and six new values.
+For one, two, and three different baseline tokens, test counts just below and at each minimum.
+Test a large `--min-count` that would cause overflow in a 64-bit multiplication.
 Check names with many different values, pod names with digits, masks, fixed positions, and identical files.
 Compare the first three categories with the previous release on generated logs.
 Ignore only the four added JSON fields in these categories. Time both versions on two 200,000-line files.

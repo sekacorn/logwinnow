@@ -5,6 +5,8 @@
 
 #include "miner.hpp"
 
+#include <memory>
+
 namespace logwinnow {
 
 enum class Category { added, missing, changed, value };
@@ -12,7 +14,7 @@ enum class Category { added, missing, changed, value };
 struct Result {
     std::size_t id;
     Category category;
-    std::string text;
+    std::shared_ptr<const std::string> text;
     std::string severity;
     Counts counts;
     double baseline_share;

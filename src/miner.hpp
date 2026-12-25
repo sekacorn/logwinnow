@@ -24,6 +24,10 @@ struct NewValue {
 };
 
 struct PositionValues {
+    static constexpr std::size_t max_stable_values = 3;
+    static constexpr std::size_t baseline_storage_limit = max_stable_values + 1;
+    static constexpr std::size_t max_new_values = 5;
+
     std::size_t position;
     Tokens baseline = {};
     std::vector<NewValue> added = {};
@@ -48,7 +52,7 @@ public:
     double similarity(std::size_t id, const Tokens& line) const;
     void learn(const Tokens& line);
     void count(const Tokens& line, const std::filesystem::path& path, bool candidate,
-               const std::vector<bool>& masked = {});
+               const std::vector<bool>& masked);
     const std::vector<Template>& templates() const { return records; }
 
 private:

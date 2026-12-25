@@ -76,7 +76,7 @@ The second pass counts the matches for each file.
 | --- | --- | --- |
 | `--format text\|json` | Select the report format. | `text` |
 | `--threshold <ratio>` | Set the minimum factor for an increase or a decrease. Use a number greater than 1. | `2` |
-| `--min-count <n>` | For a frequency change, require this many matches in at least one file. For a new value, require this many baseline matches. | `5` |
+| `--min-count <n>` | For a frequency change, require this many matches in at least one file. For a new value, multiply this number by the number of different baseline tokens at the position. | `5` |
 | `--similarity <score>` | Set the minimum match score from 0 through 1. | `0.7` |
 | `--fail-on <list>` | Select categories for exit code 1 from `new`, `missing`, `changed`, and `value`. Separate the names with commas. | None |
 | `--verbose` | Write file and template counts to standard error. | Off |
@@ -143,7 +143,17 @@ value  INFO payment service returned status <*> today
 ```
 
 The tool checks each wildcard position in a template that occurs in both files.
-The baseline template count must reach `--min-count` (default 5).
+Multiply `--min-count` by the number of different baseline tokens at the position.
+The result is the minimum number of baseline lines that must match the template.
+
+| Different baseline tokens | Minimum baseline lines at the default of 5 |
+| --- | --- |
+| 1 | 5 |
+| 2 | 10 |
+| 3 | 15 |
+
+For example, nine lines with `ok` and one with `pending` meet the minimum of 10 lines.
+A higher `--min-count` reduces false alarms but can hide new values in rare messages.
 The tool skips positions with more than three different baseline tokens.
 It ignores new tokens with ASCII digits or mask labels that the tokenizer inserted.
 

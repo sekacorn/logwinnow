@@ -188,4 +188,33 @@ endforeach()
 run(0 diff "${a}" "${b}" --min-count 101 --fail-on value)
 run(1 diff "${a}" "${b}" --min-count 100 --fail-on new,missing,changed,value)
 
+# Twice 2^63 would wrap to zero in unsigned 64-bit arithmetic.
+file(WRITE "${a}" "INFO User amy logged in\nINFO User bob logged in\n")
+file(WRITE "${b}" "INFO User cal logged in\n")
+run(0 diff "${a}" "${b}" --min-count 9223372036854775808 --fail-on value)
+if(err OR NOT out STREQUAL "Lines: baseline=2 candidate=1\n")
+    message(FATAL_ERROR "Overflow in the value limit: ${out} ${err}")
+endif()
+
+# CMake added its JSON parser in 3.19. Decode the report as UTF-8 on Windows.
+if(CMAKE_VERSION VERSION_GREATER_EQUAL 3.19)
+    string(ASCII 194 128 194 159 216 156 226 128 142 226 128 143
+                 226 128 168 226 128 174 226 129 166 226 129 169 controls)
+    string(REPEAT "INFO ${controls} status old${controls} today\n" 5 baseline)
+    file(WRITE "${a}" "${baseline}")
+    file(WRITE "${b}" "INFO ${controls} status new${controls} today\n")
+    execute_process(COMMAND "${PROGRAM}" diff "${a}" "${b}" --format json
+        ENCODING UTF-8 RESULT_VARIABLE status OUTPUT_VARIABLE report ERROR_VARIABLE diagnostic)
+    if(NOT status EQUAL 0 OR diagnostic)
+        message(FATAL_ERROR "Unicode report failed: ${diagnostic}")
+    endif()
+    string(JSON pattern GET "${report}" results 0 template)
+    string(JSON old GET "${report}" results 0 baseline_values 0)
+    string(JSON new GET "${report}" results 0 new_values 0 value)
+    if(NOT pattern STREQUAL "INFO ${controls} status <*> today" OR
+       NOT old STREQUAL "old${controls}" OR NOT new STREQUAL "new${controls}")
+        message(FATAL_ERROR "JSON parser did not restore the original Unicode characters")
+    endif()
+endif()
+
 file(REMOVE "${a}" "${b}")
