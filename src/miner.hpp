@@ -3,12 +3,13 @@
 
 #pragma once
 
-#include "masker.hpp"
+#include "json_line.hpp"
 #include "reader.hpp"
 
 #include <map>
 #include <optional>
 #include <unordered_map>
+#include <tuple>
 #include <utility>
 
 namespace logwinnow {
@@ -34,7 +35,8 @@ struct PositionValues {
     Count total = 0;
     bool more = false;
 
-    void observe(const std::string& token, bool candidate, bool masked);
+    void observe(const std::string& token, bool candidate, bool masked,
+                 std::size_t value_start = 0, bool allow_digits = false);
 };
 
 struct Template {
@@ -43,6 +45,7 @@ struct Template {
     Counts counts;
     std::string severity = "none";
     std::vector<PositionValues> wildcards = {};
+    Tokens field_names = {};
     std::string text() const;
 };
 
@@ -50,9 +53,9 @@ class Miner {
 public:
     explicit Miner(double minimum = 0.7) : limit(minimum) {}
     double similarity(std::size_t id, const Tokens& line) const;
-    void learn(const Tokens& line);
+    void learn(const Tokens& line, const std::optional<JsonFields>& json = {});
     void count(const Tokens& line, const std::filesystem::path& path, bool candidate,
-               const std::vector<bool>& masked);
+               const std::vector<bool>& masked, const std::optional<JsonFields>& json = {});
     const std::vector<Template>& templates() const { return records; }
 
 private:
@@ -75,7 +78,7 @@ private:
     Encoded encode(const Tokens& line) const;
     static double score(const Encoded& pattern, const Encoded& line);
 
-    using Key = std::pair<std::string, std::string>;
+    using Key = std::tuple<std::string, std::string, bool, Tokens>;
     std::map<std::size_t, std::map<Key, Leaf>> tree;
     std::vector<Template> records;
     double limit;

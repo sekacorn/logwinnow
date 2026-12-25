@@ -96,6 +96,45 @@ Accept neither byte order for UTF-16. Tell the user to convert the file to UTF-8
 The tool must accept invalid UTF-8 bytes.
 It must not cut a line at a fixed length or at a zero byte.
 
+### JSON log lines (version 0.3.0)
+
+Check each line separately on both passes. If the first character after spaces and tabs is
+`{`, parse the complete line without parse exceptions. Use JSON rules only for a valid,
+nonempty object. Treat all other lines as text, including empty objects, arrays, invalid
+UTF-8, raw zero bytes, and extra data after an object. A file can mix both formats.
+Never put JSON and text lines in the same template.
+
+Use the last occurrence of a duplicate key. Flatten nested objects with a dot between names.
+Start the root at depth zero. Expand through eight nested levels. Use `<OBJECT>` for deeper
+objects and empty field objects. Validate all input, including skipped contents.
+Sort the flattened names in byte order. For a collision between a literal dotted name
+and a nested path, use the last field in sorted object traversal.
+Ignore a field if the last name part is `time`, `ts`, `timestamp`, or `@timestamp`.
+Compare special names without regard to ASCII letter case. Keep the spelling of other names.
+
+Select the first string in order of priority from `message`, `msg`, and `event`.
+Select the first known severity from `level`, `severity`, `lvl`, `levelname`, `loglevel`, and
+`log.level`. Accept the severity words below and numeric levels 10, 20, 30, 40, 50, and 60
+for TRACE, DEBUG, INFO, WARN, ERROR, and FATAL. Use sorted name order for equal priority.
+Remove only the selected fields. If no severity matches, use `none` and keep the fields.
+If no message matches, use zero message tokens.
+
+Apply the text masks and tokenizer to the message. Append one token per remaining field
+in sorted order as `name=value`. For a string, mask and join the parts with one space.
+Quote the result if it has zero or more than one part. Use `<NUM>` for numbers, `<LIST>`
+for arrays, and the literal words `true`, `false`, and `null`.
+For the last name part, ignore ASCII case, underscores, and hyphens when checking for
+`status`, `statuscode`, `httpstatus`, `httpstatuscode`, `responsecode`, `exitcode`, or `errorcode`.
+Keep integers and strings in these fields without masking. Preserve large integer digits.
+
+For JSON, select the leaf by token count, sorted field names, first message token (or none),
+and severity. Use only message tokens in the exact index and similarity calculation.
+An empty message matches another empty message in the same leaf. A different field value
+always makes a wildcard `name=<*>`. Field wildcards do not remove an exact message index entry.
+Use the same stability and count rules for message and field positions. Show field values as
+`name=value`. Test only the value for digits and inserted labels. Allow digits in status
+and code fields. Ignore generated masks in all fields.
+
 ### Masks and tokens
 
 A mask replaces a variable value with a label.
@@ -147,7 +186,7 @@ For example, `login id=42 from 192.0.2.1` becomes `login id=<NUM> from <IP>`.
 
 ### Severity
 
-Examine the first eight tokens after masking. Start with the first token.
+For text lines, examine the first eight tokens after masking. Start with the first token.
 For this check only, ignore adjacent punctuation, a leading `level=`, and letter case.
 For example, `[ERROR]`, `level=error`, and `level="Error",` all give `ERROR`.
 Match a complete word. Do not accept `ERRORS` as `ERROR`.
@@ -168,7 +207,7 @@ The next level selects a leaf by the first masked token and the severity togethe
 Use a separate key for a line with no tokens. Its severity is `none`.
 Lines with different severities must never share a template, even at a similarity limit of zero.
 Each leaf contains a list of template IDs in creation order.
-Each leaf also has an index for exact matches. Only templates without wildcards can be in this index.
+Each leaf also has an index for exact matches. Only the tokens used in the index must be free of wildcards.
 Use integer token IDs for the index and the similarity calculation.
 Keep a mask flag with each token ID.
 
@@ -184,11 +223,11 @@ Keep a mask flag with each token ID.
    If scores are equal, select the oldest template.
 5. If no template qualifies, make a template from the line. Add it to the exact index.
 6. For a match, replace each different token in the template with the wildcard `<*>`.
-   Remove the old index entry before the template gets its first wildcard.
+   Remove the old index entry before the indexed tokens get their first wildcard.
    Keep all existing wildcards.
 7. Continue until you have processed both files.
 
-The first token is fixed because it selects the leaf.
+The first message token is fixed when present.
 The tool does not compare lines in different leaves.
 The similarity limit applies only within a leaf.
 The order of input lines can affect the final templates.
@@ -352,7 +391,7 @@ The miner must remain valid after the reader closes each file.
 | Token dictionary | Owned token strings with integer IDs and mask flags. The IDs for unknown tokens and wildcards are different. |
 | Template record | A vector of tokens, the normalized severity, and two unsigned 64-bit counts, and the values for each wildcard. A separate vector stores the token IDs for the same template ID. |
 | Template store | A vector of records. The index of a record is its stable ID. |
-| Tree | A map from token count to a map of leaf keys to leaves. Each leaf key contains the first masked token and the severity. |
+| Tree | A map from token count to a map of leaf keys to leaves. Each key includes the format, first message token, severity, and any JSON field names. |
 | Leaf | A list of template IDs in creation order and an index from fixed token ID sequences to template IDs. |
 | Totals | One unsigned 64-bit line count for each file in each pass. |
 | Result | A template ID, category, template text, severity, counts, shares, optional direction, optional ratio, and optional value details. |
@@ -375,7 +414,7 @@ Do not store pointers to vector elements in the tree.
 - An invalid byte such as `0xFF` and the literal text `\xFF` look the same in a report.
   A literal `<*>` looks the same as a wildcard.
 
-- Number masks can hide changes in values. For example, HTTP status codes `200` and `500` both become `<NUM>`.
+- In text logs, number masks can hide changes in values. For example, HTTP status codes `200` and `500` both become `<NUM>`.
 - Line order can affect which templates the first pass creates.
 - A change to one word in a long message can match an existing template.
   The lines `INFO payment service returned status ok today` and `INFO payment service returned status failed today` match at 0.7.
@@ -385,15 +424,15 @@ Do not store pointers to vector elements in the tree.
 - On Windows, the command line can lose Japanese characters in file names.
   Use a path with ASCII characters if this occurs.
 - Memory use increases with the number of templates. The reader also needs space for the longest line.
-- The tool does not parse JSON logs. A compact JSON line can be one token.
-  Similar JSON lines can form separate templates. The tool can miss their severity.
+- Optional JSON fields can create separate templates.
+- Users cannot configure the special JSON field names.
 - A line count check cannot detect all changes to a file. A change can leave the line count the same.
 
 ## Build and verification
 
 Use CMake with C++17 and `CMAKE_CXX_EXTENSIONS` set to `OFF`.
 Set `CMAKE_CXX_STANDARD_REQUIRED` to `ON`.
-Use only standard C++17 facilities. Do not use platform-specific code.
+Use standard C++17 facilities and the approved nlohmann/json 3.12.0 header. Do not use platform-specific code.
 Do not require third-party runtime libraries.
 Use RAII for resources. Do not use raw `new` or `delete`, C-style arrays, or macros for program logic.
 
@@ -415,6 +454,10 @@ Build the project and run the full CTest suite in each job.
 | macOS | Apple Clang | `-Wall -Wextra -Wpedantic -Werror` | None |
 
 The Linux sanitizer job must use both AddressSanitizer and UndefinedBehaviorSanitizer (UBSan).
+
+Use the unmodified nlohmann/json header as a system header in one implementation file.
+Keep the tag license with the header. Preserve both files byte for byte in Git.
+Record the source and license in THIRD_PARTY_NOTICES.md.
 
 ### Matching tests
 
@@ -500,6 +543,12 @@ Test a large `--min-count` that would cause overflow in a 64-bit multiplication.
 Check names with many different values, pod names with digits, masks, fixed positions, and identical files.
 Compare the first three categories with the previous release on generated logs.
 Ignore only the four added JSON fields in these categories. Time both versions on two 200,000-line files.
+
+Test mixed formats, field order, random trace IDs, all special names and precedence, new errors,
+changed results and HTTP status, and complete reports in both formats. Include 100,000 nested
+levels, duplicate keys, arrays, empty objects, invalid JSON and UTF-8, large numbers, trailing data,
+and controls and bidirectional characters in names and values. Compare text reports byte for byte
+with the previous version. Measure time and peak memory on two 200,000-line JSON logs.
 
 Run the executable on sample logs.
 Record the actual output and exit code for each example.

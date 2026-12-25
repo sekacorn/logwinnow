@@ -4,8 +4,8 @@ Compare two log files on Windows, Linux, or macOS.
 Use the first file as the baseline. Use the second file as the candidate.
 The report shows new messages, missing messages, changes in message frequency, and new values at wildcard positions.
 
-The tool uses C++17 and the standard library.
-It has no third-party runtime dependencies.
+The tool uses C++17 and has no runtime dependencies.
+The source includes [nlohmann/json 3.12.0](THIRD_PARTY_NOTICES.md).
 
 ## Build and test
 
@@ -156,6 +156,7 @@ For example, nine lines with `ok` and one with `pending` meet the minimum of 10 
 A higher `--min-count` reduces false alarms but can hide new values in rare messages.
 The tool skips positions with more than three different baseline tokens.
 It ignores new tokens with ASCII digits or mask labels that the tokenizer inserted.
+The JSON field rules below allow digits in status and code values.
 
 Each position with new values gives one result. The same template can also have a frequency change.
 The `position` field gives the token number after masking. The `baseline_values` field lists the
@@ -188,7 +189,46 @@ It occurs 50 times in 1,000 candidate lines.
 Its share decreases from 0.10 to 0.05.
 The tool reports a decrease with a ratio of 0.5.
 
-## How the tool groups messages
+## JSON log lines
+
+The tool reads one JSON object per line. A file can contain JSON and text lines.
+The input format is automatic. Use `--format` to select the report format.
+
+```json
+{"level":"INFO","message":"payment received","result":"ok","http":{"status":200}}
+{"level":"INFO","message":"payment received","result":"declined","http":{"status":500}}
+```
+
+If the first line occurs eight times in the baseline and the second line occurs once
+in the candidate, the tool reports two new values. They are `http.status=500` at
+position 3 and `result=declined` at position 4.
+
+- The first character after spaces and tabs must be `{`. Empty objects, invalid JSON,
+  arrays at the start of a line, and objects with extra text use the text rules.
+- The tool joins nested names with dots, as in `http.status`, and sorts the fields by name.
+  It expands up to eight nested levels. It uses the last value of a duplicate key.
+- The tool ignores ASCII letter case for special names. It selects the first string from
+  `message`, `msg`, and `event`. It masks this message as text.
+- For severity, it tries `level`, `severity`, `lvl`, `levelname`, `loglevel`, and `log.level` in order.
+  It accepts the severity words below. Numbers 10, 20, 30, 40, 50, and 60 give
+  TRACE, DEBUG, INFO, WARN, ERROR, and FATAL. If none match, it keeps the fields and uses `none`.
+- The tool removes the selected message and severity fields. It ignores fields with a last
+  name part of `time`, `ts`, `timestamp`, or `@timestamp`.
+- Each remaining field adds one `name=value` token after the message. Strings use the text
+  masks. The tool joins the parts with a space and quotes empty strings and strings with
+  multiple parts. Numbers become `<NUM>`, arrays become `<LIST>`, and empty or deeper objects
+  become `<OBJECT>`. The tool keeps `true`, `false`, and `null`.
+- The tool keeps integers and strings in fields with a last name part of `status`,
+  `statuscode`, `httpstatus`, `httpstatuscode`, `responsecode`, `exitcode`, or `errorcode`.
+  It ignores underscores and hyphens in this check. New values can contain digits in these
+  fields. For all fields, the digit and mask checks apply only to the value.
+
+JSON lines and text lines always use separate templates. JSON lines must have the same
+remaining field names, first message token, severity, and token count to share a template.
+Only message tokens affect similarity and exact matches. Different field values give
+wildcards such as `result=<*>`. The usual count limits apply to new values.
+
+## How the tool groups text messages
 
 The tool replaces timestamps, UUIDs, IP addresses, hexadecimal values, and numbers with labels.
 It splits the line at white space.
@@ -229,12 +269,13 @@ A higher limit can also increase the number of templates for other messages.
 
 | Current limitation | Possible improvement for production |
 | --- | --- |
-| The tool still cannot detect a change from HTTP status 200 to 500. Both numbers become `<NUM>`. | Let users keep selected fields unchanged. |
+| In text logs, the tool cannot detect a change from HTTP status 200 to 500. Both numbers become `<NUM>`. | Let users keep selected fields unchanged. |
 | Line order can change the templates. | Save a reviewed template set for repeated comparisons. |
 | Many unique lines in one group can still make the first pass slow. | Add an index for partial matches. |
 | The Windows command line can lose Japanese characters in file names. Use an ASCII path if this occurs. | Test the command-line encoding on each target system. |
 | Memory use increases with the number of templates and the length of the longest line. | Add a memory limit and store inactive templates on disk. |
-| The tool does not parse JSON logs. A compact JSON line can be one token. Similar lines can form separate templates. The tool can miss the severity. | Read the message and severity from configured JSON fields. |
+| Optional JSON fields can create separate templates. | Let users ignore selected fields. |
+| Users cannot configure the JSON field names. | Let users select message, severity, and status fields. |
 | Both passes can have the same line count after a file change. | Compare file contents with a checksum for each pass. |
 | Each line is a separate event. | Group related stack trace lines before comparison. |
 

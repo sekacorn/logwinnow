@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: Apache-2.0
 
 cmake_minimum_required(VERSION 3.16)
-project(logwinnow VERSION 0.2.0 LANGUAGES CXX)
+project(logwinnow VERSION 0.3.0 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -24,11 +24,13 @@ else()
 endif()
 
 add_library(logwinnow_core src/masker.cpp
+    src/json_line.cpp
     src/reader.cpp
     src/miner.cpp
     src/comparator.cpp
     src/reporters.cpp)
 target_include_directories(logwinnow_core PUBLIC src)
+target_include_directories(logwinnow_core SYSTEM PRIVATE third_party)
 
 add_executable(logwinnow src/cli.cpp)
 target_link_libraries(logwinnow PRIVATE logwinnow_core)
@@ -36,7 +38,7 @@ install(TARGETS logwinnow RUNTIME DESTINATION bin)
 
 include(CTest)
 if(BUILD_TESTING)
-    foreach(module masker reader miner comparator reporters)
+    foreach(module masker reader miner comparator reporters json_line)
         add_executable(test_${module} tests/${module}.cpp)
         target_link_libraries(test_${module} PRIVATE logwinnow_core)
         add_test(NAME ${module} COMMAND test_${module})

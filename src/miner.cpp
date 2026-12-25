@@ -10,9 +10,14 @@ namespace logwinnow {
 
 std::string Template::text() const {
     std::string result;
-    for (const auto& token : tokens) {
+    const auto message_size = tokens.size() - field_names.size();
+    for (std::size_t i = 0; i < tokens.size(); ++i) {
+        const auto& token = tokens[i];
         if (!result.empty()) {
             result += ' ';
+        }
+        if (!token && i >= message_size) {
+            result += field_names[i - message_size] + "=";
         }
         result += token ? *token : "<*>";
     }
@@ -68,13 +73,16 @@ std::optional<std::size_t> Miner::best(const Leaf& leaf, const Encoded& line) co
     return selected;
 }
 
-static auto leaf_key(const Tokens& line) {
-    return std::make_pair(line.empty() ? std::string{} : line.front(), severity(line));
+static auto leaf_key(const Tokens& line, const std::optional<JsonFields>& json) {
+    return std::make_tuple(line.empty() ? std::string{} : line.front(),
+                           json ? json->level : severity(line), json.has_value(),
+                           json ? json->names : Tokens{});
 }
 
-void Miner::learn(const Tokens& line) {
-    const auto key = leaf_key(line);
-    auto& leaf = tree[line.size()][key];
+void Miner::learn(const Tokens& line, const std::optional<JsonFields>& json) {
+    const auto key = leaf_key(line, json);
+    const auto total = line.size() + (json ? json->fields.size() : 0);
+    auto& leaf = tree[total][key];
     auto encoded = encode(line);
     if (auto id = best(leaf, encoded)) {
         auto& pattern = patterns[*id];
@@ -91,6 +99,14 @@ void Miner::learn(const Tokens& line) {
                 pattern[i] = wildcard;
             }
         }
+        // Fields never affect the exact message index.
+        auto& record = records[*id];
+        for (std::size_t i = line.size(); i < total; ++i) {
+            if (record.tokens[i] && *record.tokens[i] != json->fields[i - line.size()].token) {
+                record.tokens[i].reset();
+                record.wildcards.push_back({i + 1});
+            }
+        }
         return;
     }
 
@@ -102,15 +118,22 @@ void Miner::learn(const Tokens& line) {
         }
     }
     Template pattern;
-    pattern.severity = key.second;
+    pattern.severity = std::get<1>(key);
     pattern.tokens.assign(line.begin(), line.end());
+    if (json) {
+        pattern.field_names = json->names;
+        for (const auto& field : json->fields) {
+            pattern.tokens.emplace_back(field.token);
+        }
+    }
     leaf.order.push_back(records.size());
     leaf.exact.emplace(encoded, records.size());
     patterns.push_back(std::move(encoded));
     records.push_back(std::move(pattern));
 }
 
-void PositionValues::observe(const std::string& token, bool candidate, bool masked) {
+void PositionValues::observe(const std::string& token, bool candidate, bool masked,
+                             std::size_t value_start, bool allow_digits) {
     if (baseline.size() == baseline_storage_limit ||
         std::find(baseline.begin(), baseline.end(), token) != baseline.end()) {
         return;
@@ -119,7 +142,8 @@ void PositionValues::observe(const std::string& token, bool candidate, bool mask
         baseline.push_back(token);
         return;
     }
-    if (baseline.empty() || masked || token.find_first_of("0123456789") != std::string::npos) {
+    if (baseline.empty() || masked ||
+        (!allow_digits && token.find_first_of("0123456789", value_start) != std::string::npos)) {
         return;
     }
     ++total;
@@ -137,20 +161,27 @@ void PositionValues::observe(const std::string& token, bool candidate, bool mask
 }
 
 void Miner::count(const Tokens& line, const std::filesystem::path& path, bool candidate,
-                  const std::vector<bool>& masked) {
+                  const std::vector<bool>& masked, const std::optional<JsonFields>& json) {
     if (candidate && masked.size() != line.size()) {
         throw std::invalid_argument("Expected one mask flag per candidate token");
     }
-    const auto branch = tree.find(line.size());
+    const auto branch = tree.find(line.size() + (json ? json->fields.size() : 0));
     if (branch != tree.end()) {
-        const auto leaf = branch->second.find(leaf_key(line));
+        const auto leaf = branch->second.find(leaf_key(line, json));
         if (leaf != branch->second.end()) {
             if (auto id = best(leaf->second, encode(line))) {
                 auto& record = records[*id];
                 ++(candidate ? record.counts.candidate : record.counts.baseline);
                 for (auto& values : record.wildcards) {
                     const auto i = values.position - 1;
-                    values.observe(line[i], candidate, candidate && masked[i]);
+                    if (i < line.size()) {
+                        values.observe(line[i], candidate, candidate && masked[i]);
+                    } else {
+                        const auto index = i - line.size();
+                        const auto& field = json->fields[index];
+                        values.observe(field.token, candidate, field.masked,
+                                       json->names[index].size() + 1, field.status);
+                    }
                 }
                 return;
             }
@@ -161,13 +192,15 @@ void Miner::count(const Tokens& line, const std::filesystem::path& path, bool ca
 
 Counts mine(Miner& miner, const std::filesystem::path& baseline,
             const std::filesystem::path& candidate) {
-    const auto learn = [&](std::string_view line) { miner.learn(tokenize(line)); };
+    const auto learn = [&](std::string_view line) {
+        const auto parsed = parse_line(line);
+        miner.learn(parsed.message, parsed.json);
+    };
     const Counts totals{read_lines(baseline, learn), read_lines(candidate, learn)};
-    std::vector<bool> masked;
     const auto recount = [&](const auto& path, bool second, Count expected) {
         read_lines(path, [&](std::string_view line) {
-            const auto tokens = tokenize(line, second ? &masked : nullptr);
-            miner.count(tokens, path, second, masked);
+            const auto parsed = parse_line(line, second);
+            miner.count(parsed.message, path, second, parsed.masked, parsed.json);
         }, expected);
     };
     recount(baseline, false, totals.baseline);
