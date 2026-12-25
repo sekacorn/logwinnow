@@ -35,6 +35,7 @@ The tool reports no change for this template.
 
 The tool reads two regular files and makes one set of message templates.
 It reports new templates, missing templates, and large changes in message frequency.
+It also reports new values at stable wildcard positions.
 It can write a text report or a JSON report.
 
 ### Command
@@ -50,7 +51,7 @@ Use quotation marks around a path that contains spaces.
 | --- | --- | --- |
 | `--format text\|json` | Select the report format. | `text` |
 | `--threshold <ratio>` | Set the minimum factor for a frequency change. Use a finite number greater than 1. | `2` |
-| `--min-count <n>` | For `changed` only, require this many occurrences or more in at least one file. Use a positive integer. | `5` |
+| `--min-count <n>` | For `changed`, apply this minimum to either file. For `value`, apply it to the baseline template count. Use a positive integer. | `5` |
 | `--similarity <score>` | Set the minimum score for a template match. Use a finite number from 0 through 1. | `0.7` |
 | `--fail-on <list>` | Select one or more categories. Separate the names with commas. | No categories |
 | `--verbose` | Write file and template counts to standard error. | Off |
@@ -61,7 +62,7 @@ You can also put `--help` in an option position after both paths.
 Read the arguments from left to right. Stop at a valid help option.
 An earlier invalid option or value gives exit code 2.
 Do not accept `--help` as a path or as an option value.
-The category names are `new`, `missing`, and `changed`.
+The category names are `new`, `missing`, `changed`, and `value`.
 The name `changed` includes increases and decreases.
 
 Example command
@@ -210,6 +211,28 @@ This second pass gives both files the same matching rules.
 For example, a template that appears late in the candidate file can also match earlier baseline lines.
 The tool does not need to keep all input lines in memory.
 
+### New values
+
+Use the selected template in the second pass. Do not change template selection.
+For each wildcard position, keep the first four different baseline tokens after masking.
+Keep them in order of first occurrence. Stop at four because the position is then unstable.
+A stable position has one to three different baseline tokens and a baseline template count
+of at least `--min-count`.
+
+At each stable position, compare the candidate token with the stored baseline tokens.
+Ignore a candidate token if it contains an ASCII digit or any label that the tokenizer
+inserted, even inside a token. Literal label text in the input does not count as an inserted label.
+For each other token absent from the baseline list, count one line with a new value.
+Keep the first five different new values in order of first occurrence.
+Count all occurrences of each of these five values. Set `more_values` to true if a sixth
+different value occurs. Include all new values in the line count, even after this limit.
+
+Report one `value` result per position with at least one new value.
+Only templates present in both files qualify. A template can also have a `changed` result.
+For `value`, use zero for the baseline count and the number of lines with a new value
+at this position for the candidate count. Divide each count by its file total.
+Direction and ratio do not apply.
+
 ### Comparison
 
 Use all lines in each file to calculate its total.
@@ -248,9 +271,10 @@ Write the report to standard output.
 Write diagnostic messages and errors to standard error.
 The `--fail-on` option does not change the contents of the report.
 
-List new templates first, missing templates second, and changed templates last.
+List new templates first, missing templates second, changed templates third, and value results last.
 Within each category, sort by the bytes of the template text in ascending order.
-For equal text, sort by severity in ascending byte order. Then sort by template ID in ascending order.
+For equal text, sort by severity in ascending byte order. For `value`, sort next by position in ascending order.
+Use the template ID in ascending order as the final key.
 
 Both formats show the two line totals.
 Each result gives the category, template text, severity, two counts, two shares, direction, and ratio.
@@ -262,6 +286,11 @@ Use fractions from 0 to 1 for shares.
 The JSON object contains `baseline_lines`, `candidate_lines`, and a `results` array.
 Each result contains `category`, `template`, `severity`, `baseline_count`, `candidate_count`,
 `baseline_share`, `candidate_share`, `direction`, and `ratio`.
+Add four fields to each result. Use `null` for all four in other categories.
+For `value`, use the token number (starting at 1) for `position`, an array of strings for
+`baseline_values`, an array of objects with `value` and `count` for `new_values`,
+and a Boolean for `more_values`. In text, add one line with the position, baseline values,
+new values with counts, and the overflow flag. Apply the template escape rules to all values.
 An empty result has an empty array.
 Keep valid UTF-8. Show each invalid byte as `\xHH` in the display text.
 Apply JSON string escapes to the display text when you write JSON.
@@ -305,12 +334,12 @@ The miner must remain valid after the reader closes each file.
 | Options | File paths, report format, limits, selected categories, and verbose setting. |
 | Token | An owned string or a wildcard marker. A literal `<*>` is a string. |
 | Token dictionary | Owned token strings with integer IDs and mask flags. The IDs for unknown tokens and wildcards are different. |
-| Template record | A vector of tokens, the normalized severity, and two unsigned 64-bit counts. A separate vector stores the token IDs for the same template ID. |
+| Template record | A vector of tokens, the normalized severity, and two unsigned 64-bit counts, and the values for each wildcard. A separate vector stores the token IDs for the same template ID. |
 | Template store | A vector of records. The index of a record is its stable ID. |
 | Tree | A map from token count to a map of leaf keys to leaves. Each leaf key contains the first masked token and the severity. |
 | Leaf | A list of template IDs in creation order and an index from fixed token ID sequences to template IDs. |
 | Totals | One unsigned 64-bit line count for each file in each pass. |
-| Result | A template ID, category, template text, severity, counts, shares, optional direction, and optional ratio. |
+| Result | A template ID, category, template text, severity, counts, shares, optional direction, optional ratio, and optional value details. |
 
 Keep the template store until both comparison and reporting are complete.
 Use IDs to access records after the vector grows.
@@ -334,6 +363,7 @@ Do not store pointers to vector elements in the tree.
 - Line order can affect which templates the first pass creates.
 - A change to one word in a long message can match an existing template.
   The lines `INFO payment service returned status ok today` and `INFO payment service returned status failed today` match at 0.7.
+  With five baseline occurrences of the first line, the default settings report `failed` at position 6.
   A limit of 0.9 separates the lines. A higher limit can increase the number of templates.
 - Many different messages in one leaf can still cause a quadratic number of comparisons on the first pass.
 - On Windows, the command line can lose Japanese characters in file names.
@@ -439,6 +469,13 @@ Do not add a command-line test hook. Do not use timing or delays.
 | Equal template text in one category | Sort by severity, then by template ID. |
 | Counts of 250,000 and 250,001 in two files of 500,000 lines with threshold 1.000001 | The text report shows a ratio of 1.000004. |
 | New, missing, and changed results in one report | Compare the complete text and JSON outputs with their expected reports. |
+
+Test 100 baseline payment lines with `ok` and 99 candidate lines with `ok` plus one with `failed`.
+Check both complete reports and exit codes for `--fail-on value` and `--fail-on new`.
+Test three and four baseline values, five and six new values, and counts just below and at the minimum.
+Check names with many different values, pod names with digits, masks, fixed positions, and identical files.
+Compare the first three categories with the previous release on generated logs.
+Ignore only the four added JSON fields in these categories. Time both versions on two 200,000-line files.
 
 Run the executable on sample logs.
 Record the actual output and exit code for each example.

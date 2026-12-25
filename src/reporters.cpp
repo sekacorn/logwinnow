@@ -36,7 +36,7 @@ std::size_t utf8_length(std::string_view s) {
     return n;
 }
 
-void write_template(std::ostream& out, std::string_view s, bool json) {
+void write_string(std::ostream& out, std::string_view s, bool json) {
     constexpr std::string_view hex = "0123456789ABCDEF";
     while (!s.empty()) {
         const auto c = static_cast<unsigned char>(s.front());
@@ -58,6 +58,40 @@ void write_template(std::ostream& out, std::string_view s, bool json) {
     }
 }
 
+void write_values(std::ostream& out, const PositionValues& values, bool json) {
+    out << (json ? ",\"position\":" : "  position=") << values.position
+        << (json ? ",\"baseline_values\":[" : "  baseline_values=[");
+    const char* separator = json ? "," : ", ";
+    for (std::size_t i = 0; i < values.baseline.size(); ++i) {
+        if (i) {
+            out << separator;
+        }
+        if (json) {
+            out << '"';
+        }
+        write_string(out, values.baseline[i], json);
+        if (json) {
+            out << '"';
+        }
+    }
+    out << (json ? "],\"new_values\":[" : "]  new_values=[");
+    for (std::size_t i = 0; i < values.added.size(); ++i) {
+        if (i) {
+            out << separator;
+        }
+        const auto& item = values.added[i];
+        if (json) {
+            out << "{\"value\":\"";
+        }
+        write_string(out, item.value, json);
+        out << (json ? "\",\"count\":" : ": ") << item.count;
+        if (json) {
+            out << '}';
+        }
+    }
+    out << (json ? "],\"more_values\":" : "]  more_values=") << (values.more ? "true" : "false");
+}
+
 } // namespace
 
 std::string_view category_name(Category category) {
@@ -65,6 +99,7 @@ std::string_view category_name(Category category) {
     case Category::added: return "new";
     case Category::missing: return "missing";
     case Category::changed: return "changed";
+    case Category::value: return "value";
     }
     throw std::logic_error("Unknown category");
 }
@@ -74,7 +109,7 @@ void report_text(std::ostream& out, Counts totals, const std::vector<Result>& re
     out << "Lines: baseline=" << totals.baseline << " candidate=" << totals.candidate << '\n';
     for (const auto& r : results) {
         out << category_name(r.category) << "  ";
-        write_template(out, r.text, false);
+        write_string(out, r.text, false);
         out << "\n  severity=" << r.severity
             << "  counts=" << r.counts.baseline << " -> " << r.counts.candidate
             << "  shares=" << r.baseline_share << " -> " << r.candidate_share
@@ -85,6 +120,10 @@ void report_text(std::ostream& out, Counts totals, const std::vector<Result>& re
             out << '-';
         }
         out << '\n';
+        if (r.values) {
+            write_values(out, *r.values, false);
+            out << '\n';
+        }
     }
     out.precision(precision);
 }
@@ -101,7 +140,7 @@ void report_json(std::ostream& out, Counts totals, const std::vector<Result>& re
         }
         first = false;
         out << "{\"category\":\"" << category_name(r.category) << "\",\"template\":\"";
-        write_template(out, r.text, true);
+        write_string(out, r.text, true);
         out << "\",\"severity\":\"" << r.severity
             << "\",\"baseline_count\":" << r.counts.baseline
             << ",\"candidate_count\":" << r.counts.candidate
@@ -118,6 +157,11 @@ void report_json(std::ostream& out, Counts totals, const std::vector<Result>& re
             out << *r.ratio;
         } else {
             out << "null";
+        }
+        if (r.values) {
+            write_values(out, *r.values, true);
+        } else {
+            out << R"(,"position":null,"baseline_values":null,"new_values":null,"more_values":null)";
         }
         out << '}';
     }

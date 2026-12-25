@@ -28,6 +28,19 @@ int main() {
     check(text.str().find(R"(\x00\xFF)") != std::string::npos, "binary");
     check(text.str().find("direction=-  ratio=-") != std::string::npos, "absent ratio");
 
+    PositionValues binary{2};
+    binary.observe("a\0\xff"s, false, false);
+    binary.observe("b\"\\\x01"s, true, false);
+    const auto escaped = compare({{{"test", std::nullopt}, {5, 5}, "none", {binary}}}, {5, 5});
+    std::ostringstream value_json;
+    report_json(value_json, {5, 5}, escaped);
+    check(value_json.str().find(R"("baseline_values":["a\u0000\\xFF"],"new_values":[{"value":"b\"\\\u0001")")
+          != std::string::npos, value_json.str());
+    std::ostringstream value_text;
+    report_text(value_text, {5, 5}, escaped);
+    check(value_text.str().find(R"(baseline_values=[a\x00\xFF]  new_values=[b"\\x01: 1])")
+          != std::string::npos, value_text.str());
+
     const Counts large{500000, 500000};
     const auto small_change = compare({{{"event"}, {250000, 250001}}}, large, 1.000001);
     std::ostringstream precise;
@@ -55,11 +68,14 @@ int main() {
     const std::string expected_json =
         R"({"baseline_lines":8,"candidate_lines":8,"results":[)"
         R"({"category":"new","template":"ERROR new","severity":"ERROR","baseline_count":0,)"
-        R"("candidate_count":2,"baseline_share":0,"candidate_share":0.25,"direction":null,"ratio":null},)"
+        R"("candidate_count":2,"baseline_share":0,"candidate_share":0.25,"direction":null,"ratio":null,)"
+        R"("position":null,"baseline_values":null,"new_values":null,"more_values":null},)"
         R"({"category":"missing","template":"INFO old","severity":"INFO","baseline_count":6,)"
-        R"("candidate_count":0,"baseline_share":0.75,"candidate_share":0,"direction":null,"ratio":null},)"
+        R"("candidate_count":0,"baseline_share":0.75,"candidate_share":0,"direction":null,"ratio":null,)"
+        R"("position":null,"baseline_values":null,"new_values":null,"more_values":null},)"
         R"({"category":"changed","template":"ready","severity":"none","baseline_count":2,)"
-        R"("candidate_count":6,"baseline_share":0.25,"candidate_share":0.75,"direction":"increase","ratio":3}]})"
+        R"("candidate_count":6,"baseline_share":0.25,"candidate_share":0.75,"direction":"increase","ratio":3,)"
+        R"("position":null,"baseline_values":null,"new_values":null,"more_values":null}]})"
         "\n";
     check(full_json.str() == expected_json, full_json.str());
 }

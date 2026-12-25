@@ -3,6 +3,7 @@
 
 #include "miner.hpp"
 
+#include <algorithm>
 #include <stdexcept>
 
 namespace logwinnow {
@@ -86,6 +87,7 @@ void Miner::learn(const Tokens& line) {
                     changed = true;
                 }
                 records[*id].tokens[i].reset();
+                records[*id].wildcards.push_back({i + 1});
                 pattern[i] = wildcard;
             }
         }
@@ -108,14 +110,44 @@ void Miner::learn(const Tokens& line) {
     records.push_back(std::move(pattern));
 }
 
-void Miner::count(const Tokens& line, const std::filesystem::path& path, bool candidate) {
+void PositionValues::observe(const std::string& token, bool candidate, bool masked) {
+    if (baseline.size() == 4 || std::find(baseline.begin(), baseline.end(), token) != baseline.end()) {
+        return;
+    }
+    if (!candidate) {
+        baseline.push_back(token);
+        return;
+    }
+    if (baseline.empty() || masked || token.find_first_of("0123456789") != std::string::npos) {
+        return;
+    }
+    ++total;
+    for (auto& item : added) {
+        if (item.value == token) {
+            ++item.count;
+            return;
+        }
+    }
+    if (added.size() < 5) {
+        added.push_back({token, 1});
+    } else {
+        more = true;
+    }
+}
+
+void Miner::count(const Tokens& line, const std::filesystem::path& path, bool candidate,
+                  const std::vector<bool>& masked) {
     const auto branch = tree.find(line.size());
     if (branch != tree.end()) {
         const auto leaf = branch->second.find(leaf_key(line));
         if (leaf != branch->second.end()) {
             if (auto id = best(leaf->second, encode(line))) {
-                auto& counts = records[*id].counts;
-                ++(candidate ? counts.candidate : counts.baseline);
+                auto& record = records[*id];
+                ++(candidate ? record.counts.candidate : record.counts.baseline);
+                for (auto& values : record.wildcards) {
+                    const auto i = values.position - 1;
+                    values.observe(line[i], candidate, !masked.empty() && masked.at(i));
+                }
                 return;
             }
         }
@@ -127,9 +159,11 @@ Counts mine(Miner& miner, const std::filesystem::path& baseline,
             const std::filesystem::path& candidate) {
     const auto learn = [&](std::string_view line) { miner.learn(tokenize(line)); };
     const Counts totals{read_lines(baseline, learn), read_lines(candidate, learn)};
+    std::vector<bool> masked;
     const auto recount = [&](const auto& path, bool second, Count expected) {
         read_lines(path, [&](std::string_view line) {
-            miner.count(tokenize(line), path, second);
+            const auto tokens = tokenize(line, second ? &masked : nullptr);
+            miner.count(tokens, path, second, masked);
         }, expected);
     };
     recount(baseline, false, totals.baseline);

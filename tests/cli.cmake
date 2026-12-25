@@ -161,4 +161,31 @@ if(NOT out MATCHES "\"severity\":\"ERROR\"" OR NOT out MATCHES "\"severity\":\"I
     message(FATAL_ERROR "Missing severity in JSON: ${out}")
 endif()
 
+set(ok "INFO payment service returned status ok today\n")
+string(REPEAT "${ok}" 99 common)
+file(WRITE "${a}" "${common}${ok}")
+file(WRITE "${b}" "${common}INFO payment service returned status failed today\n")
+set(payment_text [=[Lines: baseline=100 candidate=100
+value  INFO payment service returned status <*> today
+  severity=INFO  counts=0 -> 1  shares=0 -> 0.01  direction=-  ratio=-
+  position=6  baseline_values=[ok]  new_values=[failed: 1]  more_values=false
+]=])
+set(payment_json [=[{"baseline_lines":100,"candidate_lines":100,"results":[{"category":"value","template":"INFO payment service returned status <*> today","severity":"INFO","baseline_count":0,"candidate_count":1,"baseline_share":0,"candidate_share":0.01,"direction":null,"ratio":null,"position":6,"baseline_values":["ok"],"new_values":[{"value":"failed","count":1}],"more_values":false}]}
+]=])
+foreach(format text json)
+    foreach(category value new)
+        if(category STREQUAL "value")
+            set(code 1)
+        else()
+            set(code 0)
+        endif()
+        run(${code} diff "${a}" "${b}" --format ${format} --fail-on ${category})
+        if(err OR NOT out STREQUAL payment_${format})
+            message(FATAL_ERROR "Incorrect payment report: ${out} ${err}")
+        endif()
+    endforeach()
+endforeach()
+run(0 diff "${a}" "${b}" --min-count 101 --fail-on value)
+run(1 diff "${a}" "${b}" --min-count 100 --fail-on new,missing,changed,value)
+
 file(REMOVE "${a}" "${b}")

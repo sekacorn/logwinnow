@@ -7,7 +7,7 @@
 
 namespace logwinnow {
 
-enum class Category { added, missing, changed };
+enum class Category { added, missing, changed, value };
 
 struct Result {
     std::size_t id;
@@ -19,6 +19,8 @@ struct Result {
     double candidate_share;
     std::optional<std::string> direction;
     std::optional<double> ratio;
+    std::optional<PositionValues> values = {};
+    std::size_t position() const { return values ? values->position : 0; }
 };
 
 std::vector<Result> compare(const std::vector<Template>& patterns, Counts totals,

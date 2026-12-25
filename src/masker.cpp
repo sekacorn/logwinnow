@@ -221,19 +221,27 @@ bool equal_upper(View input, View uppercase) {
 
 } // namespace
 
-Tokens tokenize(View line) {
+Tokens tokenize(View line, std::vector<bool>* masked) {
+    if (masked) {
+        masked->clear();
+    }
     Tokens result;
     std::size_t pos = 0;
     while ((pos = line.find_first_not_of(whitespace, pos)) != View::npos) {
         auto& token = result.emplace_back();
+        bool replaced = false;
         while (pos < line.size() && whitespace.find(line[pos]) == View::npos) {
             const auto m = match(line.substr(pos), pos ? line[pos - 1] : ' ');
             if (m.length) {
+                replaced = true;
                 token.append(m.label);
                 pos += m.length;
             } else {
                 token.push_back(line[pos++]);
             }
+        }
+        if (masked) {
+            masked->push_back(replaced);
         }
     }
     return result;

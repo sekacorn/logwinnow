@@ -19,9 +19,10 @@ constexpr View help = R"(Usage: logwinnow diff <baseline> <candidate> [options]
 
   --format text|json       Output format (default text)
   --threshold <ratio>      Minimum change factor above 1 (default 2)
-  --min-count <n>          Minimum count in either file for changed (default 5)
+  --min-count <n>          Minimum count (default 5): either file for changed,
+                           baseline for value
   --similarity <0..1>      Minimum template score (default 0.7)
-  --fail-on <list>         Comma-separated categories: new,missing,changed
+  --fail-on <list>         Comma-separated categories: new,missing,changed,value
   --verbose                Write totals to standard error
   --help                   Show this help
 
@@ -53,8 +54,8 @@ void categories(Options& options, View list) {
     while (true) {
         const auto comma = list.find(',');
         const auto item = list.substr(0, comma);
-        if (item != "new" && item != "missing" && item != "changed") {
-            throw std::invalid_argument("Expected new, missing, or changed in --fail-on");
+        if (item != "new" && item != "missing" && item != "changed" && item != "value") {
+            throw std::invalid_argument("Expected new, missing, changed, or value in --fail-on");
         }
         options.failures.insert(item);
         if (comma == View::npos) {

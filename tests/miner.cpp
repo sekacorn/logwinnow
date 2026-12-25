@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 #include "files.hpp"
-#include "miner.hpp"
+#include "comparator.hpp"
 #include "test.hpp"
 
 using namespace logwinnow;
@@ -38,6 +38,54 @@ int main() {
     for (auto level : {"SEVERE", "ERR", "CRIT", "ALERT", "EMERG", "PANIC"}) {
         pair(level, "ERROR", 2, 0);
     }
+
+    auto values = [&](const Tokens& baseline, const Tokens& candidate, Count minimum = 5) {
+        auto log = [](const Tokens& names) {
+            std::string lines;
+            for (const auto& name : names) {
+                lines += "INFO User " + name + " logged in\n";
+            }
+            return lines;
+        };
+        Miner users;
+        const auto totals = mine(users, files.write("users before", log(baseline)),
+                                 files.write("users after", log(candidate)));
+        check(users.templates().size() == 1, "expected one user template");
+        return compare(users.templates(), totals, 2, minimum);
+    };
+    const Tokens names{"amy", "bob", "cal", "dan", "eve", "flo", "gus", "hal", "ian", "jo",
+                       "kay", "lee", "mia", "ned", "oli", "pat", "rae", "sam", "tim", "uma"};
+    check(values(Tokens(names.begin(), names.begin() + 15), names).empty(), "many user names");
+    const Tokens fixed(5, "amy");
+    check(values(fixed, fixed).empty(), "fixed position");
+    check(values(names, names).empty(), "identical files");
+    check(values(Tokens(5, "web-7f9cb"), {"web-x2kqd"}).empty(), "pod name");
+    check(values(fixed, {"id=42", "30ms", "x86", "192.0.2.1", "0xdead"}).empty(), "masks and digits");
+    check(values(fixed, {"id=<NUM>"}).size() == 1, "literal label");
+    check(values(Tokens(5, "200"), {"500"}).empty(), "HTTP numbers");
+    check(values(Tokens(4, "amy"), Tokens(5, "bob")).empty(), "below baseline minimum");
+    const Tokens three{"amy", "cal", "bob", "amy", "bob"};
+    check(values(three, three).empty(), "identical stable wildcard");
+    Tokens added{"cal", "z", "y", "x", "w", "v"};
+    check(values({"amy", "cal", "bob", "dan", "bob"}, added).empty(), "four baseline values");
+    const auto five = values(three, added);
+    check(five.size() == 1 && five[0].values && five[0].values->baseline == Tokens{"amy", "cal", "bob"}
+          && five[0].values->added.size() == 5 && !five[0].values->more, "three baseline, five new");
+    added.insert(added.end(), {"u", "z", "u"});
+    const auto six = values(three, added);
+    const auto& details = six.at(0).values.value();
+    check(six.size() == 1 && six[0].counts.candidate == 8 && details.more && details.added.size() == 5
+          && details.added.front().value == "z" && details.added.front().count == 2
+          && details.added.back().value == "v", "six new values and repeats after overflow");
+
+    Miner multiple;
+    const auto totals = mine(multiple, files.write("multiple before", ok + "\n" + ok),
+                             files.write("multiple after", failed + "\nINFO payment gateway returned status ok today\n"
+                                         "other\nother\n"));
+    const auto both = compare(multiple.templates(), totals, 2, 2);
+    check(both.size() == 4 && both[0].category == Category::added && both[1].category == Category::changed
+          && both[2].position() == 3 && both[3].position() == 6 && both[2].candidate_share == 0.25,
+          "frequency change followed by two positions in token order");
 
     Miner miner;
     miner.learn({"<TIME>", "INFO", "<IP>"});

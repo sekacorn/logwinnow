@@ -29,6 +29,15 @@ std::vector<Result> compare(const std::vector<Template>& patterns, Counts totals
         } else if (!b) {
             result.category = Category::missing;
         } else {
+            if (a >= minimum) {
+                for (const auto& values : patterns[id].wildcards) {
+                    if (values.total) {
+                        results.push_back({id, Category::value, patterns[id].text(), patterns[id].severity,
+                                           {0, values.total}, 0, share(values.total, totals.candidate),
+                                           {}, {}, values});
+                    }
+                }
+            }
             if (std::max(a, b) < minimum) {
                 continue;
             }
@@ -45,8 +54,12 @@ std::vector<Result> compare(const std::vector<Template>& patterns, Counts totals
         results.push_back(std::move(result));
     }
     std::sort(results.begin(), results.end(), [](const Result& a, const Result& b) {
-        return std::tie(a.category, a.text, a.severity, a.id) <
-               std::tie(b.category, b.text, b.severity, b.id);
+        const auto left = std::tie(a.category, a.text, a.severity);
+        const auto right = std::tie(b.category, b.text, b.severity);
+        if (left != right) {
+            return left < right;
+        }
+        return std::make_pair(a.position(), a.id) < std::make_pair(b.position(), b.id);
     });
     return results;
 }

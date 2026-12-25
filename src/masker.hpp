@@ -11,7 +11,7 @@ namespace logwinnow {
 
 using Tokens = std::vector<std::string>;
 
-Tokens tokenize(std::string_view line);
+Tokens tokenize(std::string_view line, std::vector<bool>* masked = nullptr);
 std::string severity(const Tokens& tokens);
 bool is_mask(std::string_view token);
 

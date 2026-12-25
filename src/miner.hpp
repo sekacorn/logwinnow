@@ -18,11 +18,27 @@ struct Counts {
     Count candidate = 0;
 };
 
+struct NewValue {
+    std::string value;
+    Count count;
+};
+
+struct PositionValues {
+    std::size_t position;
+    Tokens baseline = {};
+    std::vector<NewValue> added = {};
+    Count total = 0;
+    bool more = false;
+
+    void observe(const std::string& token, bool candidate, bool masked);
+};
+
 struct Template {
     // An empty optional is a wildcard. A literal "<*>" remains a string.
     std::vector<std::optional<std::string>> tokens;
     Counts counts;
     std::string severity = "none";
+    std::vector<PositionValues> wildcards = {};
     std::string text() const;
 };
 
@@ -31,7 +47,8 @@ public:
     explicit Miner(double minimum = 0.7) : limit(minimum) {}
     double similarity(std::size_t id, const Tokens& line) const;
     void learn(const Tokens& line);
-    void count(const Tokens& line, const std::filesystem::path& path, bool candidate);
+    void count(const Tokens& line, const std::filesystem::path& path, bool candidate,
+               const std::vector<bool>& masked = {});
     const std::vector<Template>& templates() const { return records; }
 
 private:

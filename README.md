@@ -2,7 +2,7 @@
 
 Compare two log files on Windows, Linux, or macOS.
 Use the first file as the baseline. Use the second file as the candidate.
-The report shows new messages, missing messages, and changes in message frequency.
+The report shows new messages, missing messages, changes in message frequency, and new values at wildcard positions.
 
 The tool uses C++17 and the standard library.
 It has no third-party runtime dependencies.
@@ -76,9 +76,9 @@ The second pass counts the matches for each file.
 | --- | --- | --- |
 | `--format text\|json` | Select the report format. | `text` |
 | `--threshold <ratio>` | Set the minimum factor for an increase or a decrease. Use a number greater than 1. | `2` |
-| `--min-count <n>` | For a frequency change, require at least this many matches in one or both files. | `5` |
+| `--min-count <n>` | For a frequency change, require this many matches in at least one file. For a new value, require this many baseline matches. | `5` |
 | `--similarity <score>` | Set the minimum match score from 0 through 1. | `0.7` |
-| `--fail-on <list>` | Select categories for exit code 1. Separate the names with commas. | None |
+| `--fail-on <list>` | Select categories for exit code 1 from `new`, `missing`, `changed`, and `value`. Separate the names with commas. | None |
 | `--verbose` | Write file and template counts to standard error. | Off |
 | `--help` | Show help and exit. | Off |
 
@@ -128,18 +128,46 @@ Its candidate share is 0.5.
 The baseline count is zero, so the ratio does not apply.
 The tool always reports `new` and `missing` templates.
 
+### Detect a new value
+
+Use `--fail-on value` to stop a job when a new value occurs.
+For example, the baseline has 100 lines of `INFO payment service returned status ok today`.
+The candidate has 99 of these lines and one line with `failed` in place of `ok`.
+The tool reports one new value at position 6. The first token has position 1.
+
+```text
+Lines: baseline=100 candidate=100
+value  INFO payment service returned status <*> today
+  severity=INFO  counts=0 -> 1  shares=0 -> 0.01  direction=-  ratio=-
+  position=6  baseline_values=[ok]  new_values=[failed: 1]  more_values=false
+```
+
+The tool checks each wildcard position in a template that occurs in both files.
+The baseline template count must reach `--min-count` (default 5).
+The tool skips positions with more than three different baseline tokens.
+It ignores new tokens with ASCII digits or mask labels that the tokenizer inserted.
+
+Each position with new values gives one result. The same template can also have a frequency change.
+The `position` field gives the token number after masking. The `baseline_values` field lists the
+different baseline tokens. The `new_values` field lists the first five different new tokens
+in order of first occurrence. Each JSON entry has a `value` and a `count`.
+If there are more, `more_values` is true. The candidate count includes all lines with a new value
+at that position. The candidate share uses all candidate lines. The baseline count and share are zero.
+
 ### Save a JSON report
 
 ```sh
-./build/release/logwinnow diff "before test.log" "after test.log" --format json --fail-on new,missing,changed > report.json
+./build/release/logwinnow diff "before test.log" "after test.log" --format json --fail-on new,missing,changed,value > report.json
 ```
 
 The JSON object contains `baseline_lines`, `candidate_lines`, and a `results` array.
 Each JSON result has a `severity` field. Each text detail line starts with `severity=<value>`.
 The tool keeps the normalized severity even if a wildcard replaces the severity token.
 If there is no severity, the value is `none`.
-The report lists new, missing, and changed templates in that order.
-Within each category, the tool sorts by template text, then by severity, then by template ID.
+The report lists `new`, `missing`, `changed`, and `value` results in that order.
+Within each category, the tool sorts by template text and then by severity.
+For `value`, it sorts next by position. The last sort key is the template ID.
+Each JSON result has four more fields. For categories other than `value`, these fields are `null`.
 The text report uses a precision of 10 significant digits for shares and ratios.
 For each `changed` template, the ratio is the candidate share divided by the baseline share.
 At the default threshold, a ratio of 2 or more indicates an increase.
@@ -184,13 +212,14 @@ INFO payment service returned status ok today
 INFO payment service returned status failed today
 ```
 
-The default limit of 0.7 gives one template.
+The default limit of 0.7 gives one template. With fewer than five baseline matches,
+the default settings do not report the new value.
 Use `--similarity 0.9` to get two templates for this pair.
 A higher limit can also increase the number of templates for other messages.
 
 | Current limitation | Possible improvement for production |
 | --- | --- |
-| The number mask hides changes such as HTTP status 200 to 500. | Let users keep selected fields unchanged. |
+| The tool still cannot detect a change from HTTP status 200 to 500. Both numbers become `<NUM>`. | Let users keep selected fields unchanged. |
 | Line order can change the templates. | Save a reviewed template set for repeated comparisons. |
 | Many unique lines in one group can still make the first pass slow. | Add an index for partial matches. |
 | The Windows command line can lose Japanese characters in file names. Use an ASCII path if this occurs. | Test the command-line encoding on each target system. |
