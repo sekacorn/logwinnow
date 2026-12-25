@@ -117,6 +117,9 @@ Replace the complete timestamp with one label.
 
 Use the standard UUID form with hyphens.
 Accept IPv4 and IPv6 addresses.
+Do not match an address next to an ASCII letter, digit, underscore, or colon on either side.
+There is one exception. An IPv4 address can have one colon and a decimal port number after it.
+Mask the port as a separate number. An IPv6 address must contain at least one digit.
 Require the prefix `0x` or `0X` for hexadecimal values.
 
 Mask signed and unsigned decimal numbers.
@@ -300,11 +303,14 @@ Do not store pointers to vector elements in the tree.
 - Number masks can hide changes in values. For example, HTTP status codes `200` and `500` both become `<NUM>`.
 - Line order can affect which templates the first pass creates.
 - Memory use increases with the number of templates. The reader also needs space for the longest line.
+- The tool does not parse JSON logs. A compact JSON line can be one token.
+  Similar JSON lines can form separate templates. The tool can miss their severity.
 - A line count check cannot detect all changes to a file. A change can leave the line count the same.
 
 ## Build and verification
 
 Use CMake with C++17 and `CMAKE_CXX_EXTENSIONS` set to `OFF`.
+Set `CMAKE_CXX_STANDARD_REQUIRED` to `ON`.
 Use only standard C++17 facilities. Do not use platform-specific code.
 Do not require third-party runtime libraries.
 Use RAII for resources. Do not use raw `new` or `delete`, C-style arrays, or macros for program logic.
@@ -346,6 +352,8 @@ Check the number of templates in the shared tree before report filters apply.
 
 Create all test logs in the test code. Write the exact input bytes in binary mode.
 Include directory names and file names with spaces.
+Test file changes at the module level. Modify the file after the first pass returns.
+Do not add a command-line test hook. Do not use timing or delays.
 
 | Test input or action | Required result |
 | --- | --- |
@@ -366,6 +374,8 @@ Include directory names and file names with spaces.
 | Files of very different sizes with equal shares | No differences. |
 | Zero baseline count in a nonempty file | The category is `new`. The JSON ratio is `null`. |
 | Each mask type and a line with several types | The expected labels replace the complete values. |
+| `Foo::bar`, `std::dead`, and `abc::def` | All three strings stay unchanged. |
+| `2001:db8::1`, `::1`, and `192.0.2.1:8080` | The results are `<IP>`, `<IP>`, and `<IP>:<NUM>`. |
 | Timestamps with period and comma fractions, and syslog dates with one or two day digits | Each complete timestamp becomes one `<TIME>` token. |
 | `30ms utf8 x86 task_12 id=42` | The result is `<NUM>ms utf8 x86 task_12 id=<NUM>`. |
 | Each severity word, mixed case, punctuation, and `level=` | The first applicable word gives the uppercase severity. |
