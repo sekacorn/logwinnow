@@ -1,0 +1,65 @@
+// SPDX-FileCopyrightText: 2026 Sekacorn
+// SPDX-License-Identifier: Apache-2.0
+
+#include "reporters.hpp"
+#include "test.hpp"
+
+#include <sstream>
+
+using namespace logwinnow;
+using namespace std::string_literals;
+
+int main() {
+    std::ostringstream empty;
+    report_json(empty, {}, {});
+    check(empty.str() == "{\"baseline_lines\":0,\"candidate_lines\":0,\"results\":[]}\n", "empty");
+    const Counts totals{10, 10};
+    const auto data = compare({{{"é🙂\"\\\0\xff\xc0\x80\xed\xa0\x80\xe2"s}, {0, 1}},
+                               {{"changed"}, {5, 10}}}, totals);
+    std::ostringstream json;
+    report_json(json, totals, data);
+    const auto output = json.str();
+    check(output.find(R"(é🙂\"\\\u0000\\xFF\\xC0\\x80\\xED\\xA0\\x80\\xE2)") != std::string::npos,
+          output);
+    check(output.find(R"("direction":null,"ratio":null)") != std::string::npos, output);
+    check(output.find(R"("direction":"increase","ratio":2)") != std::string::npos, output);
+    std::ostringstream text;
+    report_text(text, totals, data);
+    check(text.str().find(R"(\x00\xFF)") != std::string::npos, "binary");
+    check(text.str().find("direction=-  ratio=-") != std::string::npos, "absent ratio");
+
+    const Counts large{500000, 500000};
+    const auto small_change = compare({{{"event"}, {250000, 250001}}}, large, 1.000001);
+    std::ostringstream precise;
+    report_text(precise, large, small_change);
+    check(precise.str().find("shares=0.5 -> 0.500002  direction=increase  ratio=1.000004\n") !=
+              std::string::npos, precise.str());
+
+    const Counts lines{8, 8};
+    const auto results = compare({{{"ready"}, {2, 6}}, {{"INFO", "old"}, {6, 0}, "INFO"},
+                                  {{"ERROR", "new"}, {0, 2}, "ERROR"}}, lines);
+    std::ostringstream full_text;
+    report_text(full_text, lines, results);
+    const std::string expected_text =
+        "Lines: baseline=8 candidate=8\n"
+        "new  ERROR new\n"
+        "  severity=ERROR  counts=0 -> 2  shares=0 -> 0.25  direction=-  ratio=-\n"
+        "missing  INFO old\n"
+        "  severity=INFO  counts=6 -> 0  shares=0.75 -> 0  direction=-  ratio=-\n"
+        "changed  ready\n"
+        "  severity=none  counts=2 -> 6  shares=0.25 -> 0.75  direction=increase  ratio=3\n";
+    check(full_text.str() == expected_text, full_text.str());
+
+    std::ostringstream full_json;
+    report_json(full_json, lines, results);
+    const std::string expected_json =
+        R"({"baseline_lines":8,"candidate_lines":8,"results":[)"
+        R"({"category":"new","template":"ERROR new","severity":"ERROR","baseline_count":0,)"
+        R"("candidate_count":2,"baseline_share":0,"candidate_share":0.25,"direction":null,"ratio":null},)"
+        R"({"category":"missing","template":"INFO old","severity":"INFO","baseline_count":6,)"
+        R"("candidate_count":0,"baseline_share":0.75,"candidate_share":0,"direction":null,"ratio":null},)"
+        R"({"category":"changed","template":"ready","severity":"none","baseline_count":2,)"
+        R"("candidate_count":6,"baseline_share":0.25,"candidate_share":0.75,"direction":"increase","ratio":3}]})"
+        "\n";
+    check(full_json.str() == expected_json, full_json.str());
+}

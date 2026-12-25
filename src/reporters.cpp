@@ -1,0 +1,128 @@
+// SPDX-FileCopyrightText: 2026 Sekacorn
+// SPDX-License-Identifier: Apache-2.0
+
+#include "reporters.hpp"
+
+#include <iomanip>
+#include <limits>
+#include <stdexcept>
+
+namespace logwinnow {
+namespace {
+
+// Reject overlong sequences, UTF-16 surrogates and values above U+10FFFF.
+std::size_t utf8_length(std::string_view s) {
+    const auto first = static_cast<unsigned char>(s.front());
+    if (first < 0x80) {
+        return 1;
+    }
+    if (first < 0xc2 || first > 0xf4) {
+        return 0;
+    }
+    const std::size_t n = first < 0xe0 ? 2 : (first < 0xf0 ? 3 : 4);
+    if (s.size() < n) {
+        return 0;
+    }
+    for (std::size_t i = 1; i < n; ++i) {
+        if ((s[i] & 0xc0) != 0x80) {
+            return 0;
+        }
+    }
+    const auto second = static_cast<unsigned char>(s[1]);
+    if ((first == 0xe0 && second < 0xa0) || (first == 0xed && second >= 0xa0) ||
+        (first == 0xf0 && second < 0x90) || (first == 0xf4 && second >= 0x90)) {
+        return 0;
+    }
+    return n;
+}
+
+void write_template(std::ostream& out, std::string_view s, bool json) {
+    constexpr std::string_view hex = "0123456789ABCDEF";
+    while (!s.empty()) {
+        const auto c = static_cast<unsigned char>(s.front());
+        const auto n = utf8_length(s);
+        if (!n || c < 32 || c == 127) {
+            if (json) {
+                out << (!n ? "\\\\x" : "\\u00");
+            } else {
+                out << "\\x";
+            }
+            out << hex[c / 16] << hex[c % 16];
+        } else {
+            if (json && (c == '"' || c == '\\')) {
+                out << '\\';
+            }
+            out << s.substr(0, n);
+        }
+        s.remove_prefix(n ? n : 1);
+    }
+}
+
+} // namespace
+
+std::string_view category_name(Category category) {
+    switch (category) {
+    case Category::added: return "new";
+    case Category::missing: return "missing";
+    case Category::changed: return "changed";
+    }
+    throw std::logic_error("Unknown category");
+}
+
+void report_text(std::ostream& out, Counts totals, const std::vector<Result>& results) {
+    const auto precision = out.precision(10);
+    out << "Lines: baseline=" << totals.baseline << " candidate=" << totals.candidate << '\n';
+    for (const auto& r : results) {
+        out << category_name(r.category) << "  ";
+        write_template(out, r.text, false);
+        out << "\n  severity=" << r.severity
+            << "  counts=" << r.counts.baseline << " -> " << r.counts.candidate
+            << "  shares=" << r.baseline_share << " -> " << r.candidate_share
+            << "  direction=" << r.direction.value_or("-") << "  ratio=";
+        if (r.ratio) {
+            out << *r.ratio;
+        } else {
+            out << '-';
+        }
+        out << '\n';
+    }
+    out.precision(precision);
+}
+
+void report_json(std::ostream& out, Counts totals, const std::vector<Result>& results) {
+    const auto precision = out.precision();
+    out << std::setprecision(std::numeric_limits<double>::max_digits10)
+        << "{\"baseline_lines\":" << totals.baseline << ",\"candidate_lines\":"
+        << totals.candidate << ",\"results\":[";
+    bool first = true;
+    for (const auto& r : results) {
+        if (!first) {
+            out << ',';
+        }
+        first = false;
+        out << "{\"category\":\"" << category_name(r.category) << "\",\"template\":\"";
+        write_template(out, r.text, true);
+        out << "\",\"severity\":\"" << r.severity
+            << "\",\"baseline_count\":" << r.counts.baseline
+            << ",\"candidate_count\":" << r.counts.candidate
+            << ",\"baseline_share\":" << r.baseline_share
+            << ",\"candidate_share\":" << r.candidate_share
+            << ",\"direction\":";
+        if (r.direction) {
+            out << '"' << *r.direction << '"';
+        } else {
+            out << "null";
+        }
+        out << ",\"ratio\":";
+        if (r.ratio) {
+            out << *r.ratio;
+        } else {
+            out << "null";
+        }
+        out << '}';
+    }
+    out << "]}\n";
+    out.precision(precision);
+}
+
+} // namespace logwinnow

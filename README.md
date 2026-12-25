@@ -1,0 +1,207 @@
+# logwinnow
+
+Compare two log files on Windows, Linux, or macOS.
+Use the first file as the baseline. Use the second file as the candidate.
+The report shows new messages, missing messages, and changes in message frequency.
+
+The tool uses C++17 and the standard library.
+It has no third-party runtime dependencies.
+
+## Build and test
+
+### Windows with PowerShell
+
+Install Visual Studio 2022 with the **Desktop development with C++** workload.
+Install CMake 3.21 or later.
+Open PowerShell in the project directory.
+Run these commands on native Windows.
+
+```powershell
+cmake -S . -B build/normal -G "Visual Studio 17 2022" -A x64
+cmake --build build/normal --config Release
+if ($LASTEXITCODE -eq 0) { ctest --test-dir build/normal -C Release --output-on-failure }
+```
+
+The executable is `build\normal\Release\logwinnow.exe`.
+
+For the memory tests, install the C++ AddressSanitizer component in Visual Studio.
+Use a separate build directory. The first three commands add the runtime directory to the current session.
+
+```powershell
+$vs = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -property installationPath
+$runtime = Get-ChildItem "$vs\VC\Tools\MSVC\*\bin\Hostx64\x64\clang_rt.asan_dynamic-x86_64.dll" | Sort-Object FullName -Descending | Select-Object -First 1
+$env:Path = "$($runtime.DirectoryName);$env:Path"
+cmake -S . -B build/asan -G "Visual Studio 17 2022" -A x64 -DLOGWINNOW_SANITIZE=ON
+cmake --build build/asan --config Release
+if ($LASTEXITCODE -eq 0) { ctest --test-dir build/asan -C Release --output-on-failure }
+```
+
+### Linux and macOS
+
+Install CMake 3.21 or later and a C++17 compiler.
+Use GCC or Clang on Linux. Use Apple Clang on macOS.
+
+```sh
+cmake -S . -B build/release -DCMAKE_BUILD_TYPE=Release
+cmake --build build/release --parallel
+ctest --test-dir build/release --output-on-failure
+```
+
+Use `./build/release/logwinnow` to run the tool.
+
+For the Linux memory and undefined behavior tests, use Clang.
+
+```sh
+CXX=clang++ cmake -S . -B build/sanitize -DCMAKE_BUILD_TYPE=RelWithDebInfo -DLOGWINNOW_SANITIZE=ON
+cmake --build build/sanitize --parallel
+UBSAN_OPTIONS=halt_on_error=1 ctest --test-dir build/sanitize --output-on-failure
+```
+
+## Usage
+
+```text
+logwinnow diff <baseline> <candidate> [options]
+```
+
+Use two regular files. Put quotation marks around paths that contain spaces.
+The tool ignores a UTF-8 byte order mark at the start of either file.
+If it finds a UTF-16 byte order mark, it exits with code 2.
+Convert the file to UTF-8 before you try again.
+Keep the files unchanged until the command finishes.
+The tool reads each file twice.
+The first pass makes a shared set of templates.
+The second pass counts the matches for each file.
+
+| Option | Function | Default |
+| --- | --- | --- |
+| `--format text\|json` | Select the report format. | `text` |
+| `--threshold <ratio>` | Set the minimum factor for an increase or a decrease. Use a number greater than 1. | `2` |
+| `--min-count <n>` | For a frequency change, require at least this many matches in one or both files. | `5` |
+| `--similarity <score>` | Set the minimum match score from 0 through 1. | `0.7` |
+| `--fail-on <list>` | Select categories for exit code 1. Separate the names with commas. | None |
+| `--verbose` | Write file and template counts to standard error. | Off |
+| `--help` | Show help and exit. | Off |
+
+Use `logwinnow --help` or `logwinnow diff --help`.
+You can also put `--help` after both paths in a valid option position.
+The tool reads options from left to right. It stops at a valid help option.
+An earlier invalid option or value gives exit code 2.
+For example, `--format --help` gives exit code 2 because `--format` requires a value.
+
+The report goes to standard output. Warnings and errors go to standard error.
+If only one file is empty, the tool gives a warning and continues.
+If there are more than 10,000 templates, the tool gives one warning on standard error.
+The log can contain structured data or too many unique values.
+This warning does not change the report or the exit code.
+
+| Exit code | Meaning |
+| --- | --- |
+| 0 | The tool showed help, or no result matched a selected category. |
+| 1 | A result matched a selected category. |
+| 2 | The command was invalid, or a file or output check failed. |
+
+## Examples
+
+### Detect a new error
+
+Run these commands after the Windows build.
+
+```powershell
+Set-Content -Encoding ascii build/baseline.log '2026-03-10 14:25:36,123 INFO service ready'
+Set-Content -Encoding ascii build/candidate.log '2026-03-10 14:26:36,123 INFO service ready','2026-03-10 14:26:37,123 ERROR database timeout'
+.\build\normal\Release\logwinnow.exe diff build/baseline.log build/candidate.log --fail-on new
+"Exit code: $LASTEXITCODE"
+```
+
+The command gives this result.
+
+```text
+Lines: baseline=1 candidate=2
+new  <TIME> ERROR database timeout
+  severity=ERROR  counts=0 -> 1  shares=0 -> 0.5  direction=-  ratio=-
+Exit code: 1
+```
+
+The tool replaces each timestamp with `<TIME>`.
+The new error occurs once in two candidate lines.
+Its candidate share is 0.5.
+The baseline count is zero, so the ratio does not apply.
+The tool always reports `new` and `missing` templates.
+
+### Save a JSON report
+
+```sh
+./build/release/logwinnow diff "before test.log" "after test.log" --format json --fail-on new,missing,changed > report.json
+```
+
+The JSON object contains `baseline_lines`, `candidate_lines`, and a `results` array.
+Each JSON result has a `severity` field. Each text detail line starts with `severity=<value>`.
+The tool keeps the normalized severity even if a wildcard replaces the severity token.
+If there is no severity, the value is `none`.
+The report lists new, missing, and changed templates in that order.
+Within each category, the tool sorts by template text, then by severity, then by template ID.
+The text report uses a precision of 10 significant digits for shares and ratios.
+For each `changed` template, the ratio is the candidate share divided by the baseline share.
+At the default threshold, a ratio of 2 or more indicates an increase.
+A ratio of 0.5 or less indicates a decrease.
+
+For example, a message occurs 10 times in 100 baseline lines.
+It occurs 50 times in 1,000 candidate lines.
+Its share decreases from 0.10 to 0.05.
+The tool reports a decrease with a ratio of 0.5.
+
+## How the tool groups messages
+
+The tool replaces timestamps, UUIDs, IP addresses, hexadecimal values, and numbers with labels.
+It splits the line at white space.
+It compares lines that have the same token count, first masked token, and severity.
+It uses the first severity word in the first eight tokens.
+It recognizes `TRACE`, `DEBUG`, `INFO`, `NOTICE`, `WARN`, `WARNING`, `ERROR`, `FATAL`, `CRITICAL`,
+`SEVERE`, `ERR`, `CRIT`, `ALERT`, `EMERG`, and `PANIC`.
+Each word gives a separate severity. For example, `ERR` and `ERROR` cannot share a template.
+
+The tool checks an index for an exact match before it compares similar lines.
+The index contains only templates without wildcards.
+The tool compares integer token IDs and uses a flag to identify masks.
+
+Equal mask labels do not contribute to the match score.
+The score is the fraction of the remaining positions that match.
+If no positions remain, the score is 1.
+The tool uses `<*>` for different tokens in a shared template.
+
+See [SPEC.md](SPEC.md) for the matching rules and the report fields.
+
+## Limitations and possible improvements
+
+An invalid byte such as `0xFF` and the literal text `\xFF` look the same in a report.
+A literal `<*>` also looks the same as a wildcard.
+
+A change to one word can be difficult to detect in a long message.
+For example, six of the seven words in these lines match.
+
+```text
+INFO payment service returned status ok today
+INFO payment service returned status failed today
+```
+
+The default limit of 0.7 gives one template.
+Use `--similarity 0.9` to get two templates for this pair.
+A higher limit can also increase the number of templates for other messages.
+
+| Current limitation | Possible improvement for production |
+| --- | --- |
+| The number mask hides changes such as HTTP status 200 to 500. | Let users keep selected fields unchanged. |
+| Line order can change the templates. | Save a reviewed template set for repeated comparisons. |
+| Many unique lines in one group can still make the first pass slow. | Add an index for partial matches. |
+| The Windows command line can lose Japanese characters in file names. Use an ASCII path if this occurs. | Test the command-line encoding on each target system. |
+| Memory use increases with the number of templates and the length of the longest line. | Add a memory limit and store inactive templates on disk. |
+| The tool does not parse JSON logs. A compact JSON line can be one token. Similar lines can form separate templates. The tool can miss the severity. | Read the message and severity from configured JSON fields. |
+| Both passes can have the same line count after a file change. | Compare file contents with a checksum for each pass. |
+| Each line is a separate event. | Group related stack trace lines before comparison. |
+
+The masks can leave confidential data in the report.
+Check the report before you share it.
+
+## License
+
+Copyright 2026 Sekacorn. See the [Apache License 2.0](LICENSE) and [NOTICE](NOTICE).

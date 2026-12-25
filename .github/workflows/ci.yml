@@ -1,0 +1,52 @@
+# SPDX-FileCopyrightText: 2026 Sekacorn
+# SPDX-License-Identifier: Apache-2.0
+
+name: Build and test
+
+on: [push, pull_request]
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    runs-on: windows-2022
+    strategy:
+      matrix:
+        sanitize: ["OFF", "ON"]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Add the MSVC AddressSanitizer runtime to PATH
+        if: matrix.sanitize == 'ON'
+        shell: pwsh
+        run: |
+          $vs = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -property installationPath
+          $runtime = Get-ChildItem "$vs\VC\Tools\MSVC\*\bin\Hostx64\x64\clang_rt.asan_dynamic-x86_64.dll" | Sort-Object FullName -Descending | Select-Object -First 1
+          if (!$runtime) { throw "MSVC AddressSanitizer runtime missing" }
+          $runtime.DirectoryName >> $env:GITHUB_PATH
+      - run: cmake -S . -B build -G "Visual Studio 17 2022" -A x64 -DLOGWINNOW_SANITIZE=${{ matrix.sanitize }}
+      - run: cmake --build build --config Release --parallel
+      - run: ctest --test-dir build -C Release --output-on-failure
+
+  unix:
+    runs-on: ${{ matrix.os }}
+    strategy:
+      matrix:
+        include:
+          - os: ubuntu-latest
+            compiler: g++
+            sanitize: "OFF"
+          - os: ubuntu-latest
+            compiler: clang++
+            sanitize: "ON"
+          - os: macos-latest
+            compiler: clang++
+            sanitize: "OFF"
+    env:
+      CXX: ${{ matrix.compiler }}
+      UBSAN_OPTIONS: halt_on_error=1:print_stacktrace=1
+    steps:
+      - uses: actions/checkout@v4
+      - run: cmake -S . -B build -DCMAKE_BUILD_TYPE=RelWithDebInfo -DLOGWINNOW_SANITIZE=${{ matrix.sanitize }}
+      - run: cmake --build build --parallel
+      - run: ctest --test-dir build --output-on-failure

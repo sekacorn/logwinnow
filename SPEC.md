@@ -1,9 +1,9 @@
-# logdelta
+# logwinnow
 
 | Item | Value |
 | --- | --- |
 | Author | Sekacorn |
-| Repository | [sekacorn/logdelta](https://github.com/sekacorn/logdelta) |
+| Repository | [sekacorn/logwinnow](https://github.com/sekacorn/logwinnow) |
 | License | Apache-2.0 |
 | Platforms | Windows, Linux, and macOS |
 | Language | C++17 |
@@ -40,7 +40,7 @@ It can write a text report or a JSON report.
 ### Command
 
 ```text
-logdelta diff <baseline> <candidate> [options]
+logwinnow diff <baseline> <candidate> [options]
 ```
 
 The two arguments are file paths.
@@ -56,14 +56,18 @@ Use quotation marks around a path that contains spaces.
 | `--verbose` | Write file and template counts to standard error. | Off |
 | `--help` | Show the command and options on standard output. Exit without opening the files. | Off |
 
-Use `logdelta --help` or `logdelta diff --help` for help.
+Use `logwinnow --help` or `logwinnow diff --help` for help.
+You can also put `--help` in an option position after both paths.
+Read the arguments from left to right. Stop at a valid help option.
+An earlier invalid option or value gives exit code 2.
+Do not accept `--help` as a path or as an option value.
 The category names are `new`, `missing`, and `changed`.
 The name `changed` includes increases and decreases.
 
 Example command
 
 ```powershell
-.\logdelta.exe diff "before test.log" "after test.log" --format json --fail-on new,changed
+.\logwinnow.exe diff "before test.log" "after test.log" --format json --fail-on new,changed
 ```
 
 ### Input files and lines
@@ -83,6 +87,11 @@ Use these rules for both passes.
 5. Count each blank line. Do not add a line after the last line feed.
 
 An empty file has zero lines.
+Ignore one UTF-8 byte order mark at the start of each file on each pass.
+A file that contains only this mark has zero lines.
+Keep a mark at any other position.
+If either file starts with a UTF-16 byte order mark, stop with exit code 2.
+Accept neither byte order for UTF-16. Tell the user to convert the file to UTF-8.
 The tool must accept invalid UTF-8 bytes.
 It must not cut a line at a fixed length or at a zero byte.
 
@@ -143,9 +152,12 @@ For example, `[ERROR]`, `level=error`, and `level="Error",` all give `ERROR`.
 Match a complete word. Do not accept `ERRORS` as `ERROR`.
 
 Use the first match from the line.
-The severity words are `TRACE`, `DEBUG`, `INFO`, `NOTICE`, `WARN`, `WARNING`, `ERROR`, `FATAL`, and `CRITICAL`.
+The severity words are `TRACE`, `DEBUG`, `INFO`, `NOTICE`, `WARN`, `WARNING`, `ERROR`, `FATAL`, `CRITICAL`,
+`SEVERE`, `ERR`, `CRIT`, `ALERT`, `EMERG`, and `PANIC`.
 Keep each word as a separate severity. Use `none` if there is no match in the first eight tokens.
 Keep the original masked tokens for similarity and display.
+Store the normalized severity in each template record.
+Keep this value if a wildcard replaces the severity token.
 
 ### Template tree
 
@@ -155,18 +167,23 @@ The next level selects a leaf by the first masked token and the severity togethe
 Use a separate key for a line with no tokens. Its severity is `none`.
 Lines with different severities must never share a template, even at a similarity limit of zero.
 Each leaf contains a list of template IDs in creation order.
+Each leaf also has an index for exact matches. Only templates without wildcards can be in this index.
+Use integer token IDs for the index and the similarity calculation.
+Keep a mask flag with each token ID.
 
 1. Find the leaf for the line.
-2. Compare the line with each template in that leaf.
-3. Compare tokens at the same position.
+2. Check the exact index first. An exact match has a score of 1 and ends the search.
+   If there is no exact match, examine the templates in creation order.
+3. Compare integer IDs at the same position.
    Omit a position from both counts if both tokens are the same mask label, such as `<TIME>`.
    Divide the number of equal, fixed tokens that remain by the number of remaining positions.
    A wildcard counts as a position and gives no match.
    If no positions remain, use a score of 1.
 4. Select the highest score that meets the similarity limit.
    If scores are equal, select the oldest template.
-5. If no template qualifies, make a template from the line.
+5. If no template qualifies, make a template from the line. Add it to the exact index.
 6. For a match, replace each different token in the template with the wildcard `<*>`.
+   Remove the old index entry before the template gets its first wildcard.
    Keep all existing wildcards.
 7. Continue until you have processed both files.
 
@@ -179,7 +196,7 @@ The order of input lines can affect the final templates.
 
 Keep the final templates fixed.
 Read both files again in the same order.
-For each line, select the highest score in the same leaf.
+For each line, check the exact index first. If necessary, search the same leaf for the highest score.
 Use the same similarity limit and tie rule.
 Add one to the selected template count for that file.
 Each template keeps enough fixed tokens to match the lines that formed it.
@@ -218,6 +235,12 @@ Do not round shares before the comparison.
 Two empty files give an empty result without a warning.
 If only one file is empty, write a warning to standard error that identifies the empty file.
 Continue with the report. The warning does not change the exit code.
+If the shared set contains more than 10,000 templates, write this warning once to standard error.
+Keep the report and exit code unchanged.
+
+```text
+Warning: the log may be structured or have too many unique values.
+```
 
 ### Reports and exit codes
 
@@ -227,15 +250,17 @@ The `--fail-on` option does not change the contents of the report.
 
 List new templates first, missing templates second, and changed templates last.
 Within each category, sort by the bytes of the template text in ascending order.
-Use the template ID to resolve ties.
+For equal text, sort by severity in ascending byte order. Then sort by template ID in ascending order.
 
 Both formats show the two line totals.
-Each result gives the category, template text, two counts, two shares, direction, and ratio.
+Each result gives the category, template text, severity, two counts, two shares, direction, and ratio.
+Start each text detail line with `severity=<value>`. Use `none` if the line has no severity.
+Use a precision of 10 significant digits for text shares and ratios. Omit unnecessary trailing zeros.
 Use a dash in text and `null` in JSON for a direction or ratio that does not apply.
 Use fractions from 0 to 1 for shares.
 
 The JSON object contains `baseline_lines`, `candidate_lines`, and a `results` array.
-Each result contains `category`, `template`, `baseline_count`, `candidate_count`,
+Each result contains `category`, `template`, `severity`, `baseline_count`, `candidate_count`,
 `baseline_share`, `candidate_share`, `direction`, and `ratio`.
 An empty result has an empty array.
 Keep valid UTF-8. Show each invalid byte as `\xHH` in the display text.
@@ -279,11 +304,13 @@ The miner must remain valid after the reader closes each file.
 | --- | --- |
 | Options | File paths, report format, limits, selected categories, and verbose setting. |
 | Token | An owned string or a wildcard marker. A literal `<*>` is a string. |
-| Template record | A vector of tokens and two unsigned 64-bit counts. |
+| Token dictionary | Owned token strings with integer IDs and mask flags. The IDs for unknown tokens and wildcards are different. |
+| Template record | A vector of tokens, the normalized severity, and two unsigned 64-bit counts. A separate vector stores the token IDs for the same template ID. |
 | Template store | A vector of records. The index of a record is its stable ID. |
-| Tree | A map from token count to a map of leaf keys to lists of IDs. Each leaf key contains the first masked token and the severity. |
+| Tree | A map from token count to a map of leaf keys to leaves. Each leaf key contains the first masked token and the severity. |
+| Leaf | A list of template IDs in creation order and an index from fixed token ID sequences to template IDs. |
 | Totals | One unsigned 64-bit line count for each file in each pass. |
-| Result | A template ID, category, shares, optional direction, and optional ratio. |
+| Result | A template ID, category, template text, severity, counts, shares, optional direction, and optional ratio. |
 
 Keep the template store until both comparison and reporting are complete.
 Use IDs to access records after the vector grows.
@@ -300,8 +327,17 @@ Do not store pointers to vector elements in the tree.
 
 ## Limitations
 
+- An invalid byte such as `0xFF` and the literal text `\xFF` look the same in a report.
+  A literal `<*>` looks the same as a wildcard.
+
 - Number masks can hide changes in values. For example, HTTP status codes `200` and `500` both become `<NUM>`.
 - Line order can affect which templates the first pass creates.
+- A change to one word in a long message can match an existing template.
+  The lines `INFO payment service returned status ok today` and `INFO payment service returned status failed today` match at 0.7.
+  A limit of 0.9 separates the lines. A higher limit can increase the number of templates.
+- Many different messages in one leaf can still cause a quadratic number of comparisons on the first pass.
+- On Windows, the command line can lose Japanese characters in file names.
+  Use a path with ASCII characters if this occurs.
 - Memory use increases with the number of templates. The reader also needs space for the longest line.
 - The tool does not parse JSON logs. A compact JSON line can be one token.
   Similar JSON lines can form separate templates. The tool can miss their severity.
@@ -364,6 +400,12 @@ Do not add a command-line test hook. Do not use timing or delays.
 | Missing file | A diagnostic on standard error and exit code 2. |
 | A directory as either input | The tool rejects the input with exit code 2. |
 | Paths with spaces | Both passes read the correct files. |
+| A file named `日本語.log` on Windows | Record the result of a command-line test. Document any failure to open the path. |
+| A UTF-8 byte order mark in either file | The initial mark has no effect on the report. A later mark stays in the line. |
+| A UTF-16 byte order mark in either file, in each byte order | Exit code 2 and a request to convert the file to UTF-8. |
+| An exact template gains wildcards and a better match appears | Both passes select the better match for the original line. |
+| The payment messages above | One template at 0.7 and two templates at 0.9. |
+| 10,000 templates, then 10,001 templates | No warning at 10,000. One warning at 10,001. |
 | Add or remove a line between passes in either file | A diagnostic identifies the file. No report appears. The exit code is 2. |
 | CRLF and LF files with the same messages | No differences. |
 | Last line without a line feed | The tool counts the line once. |
@@ -391,9 +433,23 @@ Do not add a command-line test hook. Do not use timing or delays.
 | Repeated runs on the same inputs | Each format gives identical output on each run. |
 | Matching and nonmatching failure categories | The report stays the same. The exit codes are 1 and 0. |
 | Invalid options | A diagnostic on standard error and exit code 2. |
+| `--help` after `--fail-on`, `--threshold`, `--format`, or `--unknown` | Exit code 2 for each command. |
+| A valid help option after both paths | Show help without opening either file. Exit with code 0. |
+| Baseline levels `INFO` and `[INFO]`, candidate levels `ERROR` and `[ERROR]` | The new template shows `ERROR`. The missing template shows `INFO` even if the template texts are equal. |
+| Equal template text in one category | Sort by severity, then by template ID. |
+| Counts of 250,000 and 250,001 in two files of 500,000 lines with threshold 1.000001 | The text report shows a ratio of 1.000004. |
+| New, missing, and changed results in one report | Compare the complete text and JSON outputs with their expected reports. |
 
 Run the executable on sample logs.
 Record the actual output and exit code for each example.
+
+### Performance check
+
+Generate 16,000 lines. Put a timestamp, `INFO`, and three random eight-letter words on each line.
+Compare the file with itself. Measure the elapsed time for the Release executable.
+The target is less than 3 seconds.
+Compare reports and exit codes before and after a change to the search method.
+Include generated files with many wildcard templates.
 
 ## README requirements
 
@@ -409,7 +465,7 @@ Include the unmodified [Apache License 2.0 text](https://www.apache.org/licenses
 Put the following two lines in `NOTICE`.
 
 ```text
-logdelta
+logwinnow
 Copyright 2026 Sekacorn
 ```
 
