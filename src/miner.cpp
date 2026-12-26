@@ -169,8 +169,26 @@ void Miner::count(const Tokens& line, const std::filesystem::path& path, bool ca
     if (branch != tree.end()) {
         const auto leaf = branch->second.find(leaf_key(line, json));
         if (leaf != branch->second.end()) {
-            if (auto id = best(leaf->second, encode(line))) {
+            const auto encoded = encode(line);
+            if (auto id = best(leaf->second, encoded)) {
                 auto& record = records[*id];
+                // A line can change templates on this pass. Only update the report record.
+                for (std::size_t i = 0; i < record.tokens.size(); ++i) {
+                    auto& fixed = record.tokens[i];
+                    if (!fixed) {
+                        continue;
+                    }
+                    const bool same = i < line.size()
+                        ? patterns[*id][i].value == encoded[i].value
+                        : *fixed == json->fields[i - line.size()].token;
+                    if (!same) {
+                        record.wildcards.push_back({i + 1});
+                        if (record.counts.baseline) {
+                            record.wildcards.back().baseline.push_back(std::move(*fixed));
+                        }
+                        fixed.reset();
+                    }
+                }
                 ++(candidate ? record.counts.candidate : record.counts.baseline);
                 for (auto& values : record.wildcards) {
                     const auto i = values.position - 1;

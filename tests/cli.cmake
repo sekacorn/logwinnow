@@ -212,6 +212,47 @@ endforeach()
 run(0 diff "${a}" "${b}" --min-count 101 --fail-on value)
 run(1 diff "${a}" "${b}" --min-count 100 --fail-on new,missing,changed,value)
 
+# The first baseline message moves to the last template on the counting pass.
+foreach(kind text json)
+    if(kind STREQUAL "json")
+        set(original [=[{"message":"a b c d e f g","status":200}]=])
+        set(other [=[{"message":"a x y d e f g","status":200}]=])
+        set(failure [=[{"message":"a b c d e f g","status":500}]=])
+        set(last [=[{"message":"a b c z e f g","status":200}]=])
+        set(field " status=<*>")
+    else()
+        set(original "a b c d e f g")
+        set(other "a x y d e f g")
+        set(failure "${original}")
+        set(last "a b c z e f g")
+        set(field "")
+    endif()
+    string(REPEAT "${original}\n" 5 first_lines)
+    string(REPEAT "${other}\n" 5 common_lines)
+    string(REPEAT "${last}\n" 4 last_lines)
+    file(WRITE "${a}" "${first_lines}${common_lines}")
+    file(WRITE "${b}" "${common_lines}${failure}\n${last_lines}")
+    run(1 diff "${a}" "${b}" --fail-on value)
+    set(expected "Lines: baseline=10 candidate=10
+value  a b c <*> e f g${field}
+  severity=none  counts=0 -> 4  shares=0 -> 0.4  direction=-  ratio=-
+  position=4  baseline_values=[d]  new_values=[z: 4]  more_values=false
+")
+    if(kind STREQUAL "json")
+        string(APPEND expected "value  a b c <*> e f g status=<*>
+  severity=none  counts=0 -> 1  shares=0 -> 0.1  direction=-  ratio=-
+  position=8  baseline_values=[status=200]  new_values=[status=500: 1]  more_values=false
+")
+    endif()
+    if(err OR NOT out STREQUAL expected)
+        message(FATAL_ERROR "Incorrect second-pass report for ${kind}: ${out} ${err}")
+    endif()
+    run(0 diff "${b}" "${b}" --fail-on new,missing,changed,value)
+    if(err OR NOT out STREQUAL "Lines: baseline=10 candidate=10\n")
+        message(FATAL_ERROR "Unexpected difference in identical ${kind} files: ${out} ${err}")
+    endif()
+endforeach()
+
 # Twice 2^63 would wrap to zero in unsigned 64-bit arithmetic.
 file(WRITE "${a}" "INFO User amy logged in\nINFO User bob logged in\n")
 file(WRITE "${b}" "INFO User cal logged in\n")

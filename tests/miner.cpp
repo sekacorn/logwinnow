@@ -164,6 +164,11 @@ static void tests() {
     evolving.count(original, "recount", false, {});
     check(evolving.templates().size() == 2 && evolving.templates()[1].counts.baseline == 1,
           "discard exact entry on first wildcard");
+    const auto& moved = evolving.templates()[1];
+    check(moved.wildcards.size() == 1 && moved.wildcards.front().baseline == Tokens{"d"},
+          "first baseline match must not inherit the learned token");
+    check(evolving.similarity(1, {"a", "b", "c", "z", "e"}) == 1.0,
+          "report wildcard must not change the matching pattern");
     evolving.learn(original);
     check(evolving.templates()[1].text() == "a b c <*> e", "learn after wildcard");
 

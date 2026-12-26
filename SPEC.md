@@ -266,12 +266,21 @@ The order of input lines can affect the final templates.
 
 ### Counting pass
 
-Keep the final templates fixed.
+Keep the matching patterns and the exact index fixed.
 Read both files again in the same order.
 For each line, check the exact index first. If necessary, search the same leaf for the highest score.
 Use the same similarity limit and tie rule.
-Add one to the selected template count for that file.
 Each template keeps enough fixed tokens to match the lines that formed it.
+
+Before counting the line, compare each fixed position in the selected report record
+with the line. Compare message tokens by their encoded IDs and JSON fields by their
+complete field tokens. For each difference, replace the fixed token in the report
+record with a wildcard and start a value list for that position.
+If the record already has baseline matches, put the previous fixed token first in
+the baseline list. Otherwise, start with an empty list.
+Add one to the selected template count for that file. Apply the usual value rules
+to all wildcard positions, including the new ones. Changes to the report record
+must not affect template selection for later lines.
 
 Compare the line totals from the two passes for each file separately.
 If a total differs, identify the file on standard error and exit with code 2.

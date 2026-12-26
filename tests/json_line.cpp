@@ -86,6 +86,8 @@ static void parsing() {
         number += 10;
     }
     check(describe(R"({"level":30,"msg":"ERROR here"})") == "INFO:ERROR here", "integer level");
+    check(describe(R"({"message":"junit16037552288676339478","path":"tmp_1766700000123","status":"tmp_1766700000123"})")
+          == "none:junit<NUM> path=tmp_<NUM> status=tmp_1766700000123", "long numbers in JSON");
     for (const std::string number_text : {"30.0", "3e1", "30.000000000000000001"}) {
         check(describe("{\"level\":" + number_text + "}") == "none:level=<NUM>", number_text);
     }

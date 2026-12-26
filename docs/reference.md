@@ -20,6 +20,9 @@ Keep the files unchanged until the command finishes.
 The tool reads each file twice.
 The first pass makes a shared set of templates.
 The second pass counts the matches for each file.
+On this pass, a line can match a different template. If a message token or JSON
+field differs from a fixed value, the report shows a wildcard at that position.
+The tool checks the position for new values without changing how it matches later lines.
 
 Use `logwinnow --help` or `logwinnow diff --help`.
 You can also put `--help` after both paths in a valid option position.
@@ -197,6 +200,9 @@ The tool uses `<*>` for different tokens in a shared template.
 See [SPEC.md](https://github.com/sekacorn/logwinnow/blob/main/SPEC.md) for the matching rules and the report fields.
 
 ## Limitations and possible improvements
+
+A line with thousands of changed tokens can make a very large report.
+Each value result contains the full template.
 
 The tool splits text at white space. In languages without spaces between words,
 such as Chinese and Japanese, similar messages can give more results.
