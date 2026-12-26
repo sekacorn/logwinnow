@@ -165,6 +165,31 @@ in order of first occurrence. Each JSON entry has a `value` and a `count`.
 If there are more, `more_values` is true. The candidate count includes all lines with a new value
 at that position. The candidate share uses all candidate lines. The baseline count and share are zero.
 
+### Compare two GitHub Actions jobs
+
+This example uses Bash in the repository directory. Use the GitHub CLI (`gh`) to find
+the job IDs for the same job in two runs. For a build matrix, select the same operating
+system, compiler, and build options. Use the older run as the baseline.
+
+```bash
+gh run view 123456789
+gh run view 987654321
+```
+
+Replace the example run IDs above and job IDs below with your IDs.
+The first two tab-separated columns contain the job name and step name.
+Use `cut -f3-` to remove them and keep the rest of each line.
+
+```bash
+gh run view --job 111111111 --log | cut -f3- > old.log
+gh run view --job 222222222 --log | cut -f3- > new.log
+logwinnow diff old.log new.log
+```
+
+A run with a job that did not start can have incomplete logs. Check both files before comparison.
+In Windows PowerShell 5.1, `>` writes UTF-16 output. The tool does not accept UTF-16.
+Use Bash for these commands or save the logs as UTF-8.
+
 ### Save a JSON report
 
 ```sh
@@ -238,6 +263,9 @@ wildcards such as `result=<*>`. The usual count limits apply to new values.
 ## How the tool groups text messages
 
 The tool replaces timestamps, UUIDs, IP addresses, hexadecimal values, and numbers with labels.
+It replaces a hexadecimal ID such as `93ed417` with `<HEX>` even without a prefix.
+The ID must contain at least seven hexadecimal digits, including a decimal digit and a letter
+from A through F in either case. An ASCII letter, digit, or underscore cannot touch either end.
 It splits the line at white space.
 It compares lines that have the same token count, first masked token, and severity.
 It uses the first severity word in the first eight tokens.
@@ -261,6 +289,10 @@ See [SPEC.md](SPEC.md) for the matching rules and the report fields.
 An invalid byte such as `0xFF` and the literal text `\xFF` look the same in a report.
 A literal `<*>` also looks the same as a wildcard.
 An empty JSON string and a string that contains only two quotation marks look the same.
+A JSON null and the string `"null"` look the same. This also applies to other JSON types,
+such as the Boolean `true` and the string `"true"`.
+Near the field name limit, extra spaces can increase the line length enough to make
+the tool read a line as JSON instead of text.
 
 A change to one word can be difficult to detect in a long message.
 For example, six of the seven words in these lines match.

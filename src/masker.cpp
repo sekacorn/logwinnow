@@ -164,6 +164,28 @@ std::size_t address(View s) {
     return 0;
 }
 
+std::size_t hex_id(View s) {
+    constexpr std::size_t minimum_length = 7;
+    if (s.size() < minimum_length) {
+        return 0;
+    }
+    std::size_t n = 0;
+    bool has_digit = false;
+    bool has_letter = false;
+    while (n < s.size() && hex(s[n])) {
+        if (digit(s[n])) {
+            has_digit = true;
+        } else {
+            has_letter = true;
+        }
+        ++n;
+    }
+    if (n < minimum_length || !has_digit || !has_letter || (n < s.size() && word(s[n]))) {
+        return 0;
+    }
+    return n;
+}
+
 constexpr View time_label = "<TIME>";
 constexpr View uuid_label = "<UUID>";
 constexpr View ip_label = "<IP>";
@@ -189,6 +211,9 @@ Match match(View s, char previous) {
     }
     if (word(previous)) {
         return {0, {}};
+    }
+    if (const auto n = hex_id(s)) {
+        return {n, hex_label};
     }
     if (s.size() >= 3 && s[0] == '0' && (s[1] == 'x' || s[1] == 'X') && hex(s[2])) {
         std::size_t n = 3;

@@ -160,7 +160,8 @@ This sequence keeps a timestamp with an internal space in one token.
 | Syslog timestamp | `Mar 10 14:25:36` | `<TIME>` |
 | UUID | `550e8400-e29b-41d4-a716-446655440000` | `<UUID>` |
 | IP address | `192.0.2.1` or `2001:db8::1` | `<IP>` |
-| Hexadecimal value | `0x1a2b` | `<HEX>` |
+| Hexadecimal ID without a prefix | `93ed417` | `<HEX>` |
+| Hexadecimal value with a prefix | `0x1a2b` | `<HEX>` |
 | Number | `-42.5` | `<NUM>` |
 
 Scan from left to right.
@@ -181,7 +182,12 @@ Accept IPv4 and IPv6 addresses.
 Do not match an address next to an ASCII letter, digit, underscore, or colon on either side.
 There is one exception. An IPv4 address can have one colon and a decimal port number after it.
 Mask the port as a separate number. An IPv6 address must contain at least one digit.
-Require the prefix `0x` or `0X` for hexadecimal values.
+After the IP address check, try a hexadecimal ID without a prefix.
+Match a complete sequence of at least seven hexadecimal digits. Require at least one
+ASCII decimal digit and one letter from A through F or a through f. Neither adjacent
+character can be an ASCII letter, a decimal digit, or an underscore.
+For example, `SHA:93ed417)` becomes `SHA:<HEX>)`.
+Then check for a hexadecimal value with the prefix `0x` or `0X` and one or more hexadecimal digits.
 
 Mask signed and unsigned decimal numbers.
 A number can start at the start of a line or after a character other than an ASCII letter, digit, or underscore.
@@ -437,6 +443,8 @@ Do not store pointers to vector elements in the tree.
   Use a path with ASCII characters if this occurs.
 - Memory use increases with the number of templates. The reader also needs space for the longest line.
 - An empty JSON string and a string that contains only two quotation marks look the same.
+- JSON values of different types can look the same. For example, `null` and `"null"` give the same token.
+- Extra spaces can change the choice between text and JSON near the field name limit.
 - Optional JSON fields can create separate templates.
 - Users cannot configure the special JSON field names.
 - A line count check cannot detect all changes to a file. A change can leave the line count the same.
@@ -524,6 +532,8 @@ Do not add a command-line test hook. Do not use timing or delays.
 | Files of very different sizes with equal shares | No differences. |
 | Zero baseline count in a nonempty file | The category is `new`. The JSON ratio is `null`. |
 | Each mask type and a line with several types | The expected labels replace the complete values. |
+| Short and full Git IDs, a trace ID, and an ID next to punctuation | Mask each ID as `<HEX>`. |
+| Hexadecimal letters only, decimal digits only, a short ID, or a sequence next to a word character | Do not apply the hexadecimal ID mask. |
 | `Foo::bar`, `std::dead`, and `abc::def` | All three strings stay unchanged. |
 | `2001:db8::1`, `::1`, and `192.0.2.1:8080` | The results are `<IP>`, `<IP>`, and `<IP>:<NUM>`. |
 | Timestamps with period and comma fractions, and syslog dates with one or two day digits | Each complete timestamp becomes one `<TIME>` token. |
@@ -586,6 +596,8 @@ Write `README.md` in ASD-STE100 Simplified Technical English. Do not use em dash
 Give the PowerShell build and test steps for native Windows first.
 Then give the Linux and macOS steps.
 Include command usage, examples, the limitations above, and possible improvements for production use.
+Show how to compare the same GitHub Actions job from two runs in Bash with `gh` and `cut`.
+Explain incomplete logs and Windows PowerShell 5.1 output encoding.
 Add a License section with a link to `LICENSE`.
 
 ## Distribution

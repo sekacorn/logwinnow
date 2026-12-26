@@ -15,6 +15,13 @@ static void tests() {
            {"<TIME>", "<TIME>", "<TIME>", "<TIME>"});
     expect("550e8400-e29b-41d4-a716-446655440000 0x1a2b 0X42 -42.5 +3",
            {"<UUID>", "<HEX>", "<HEX>", "<NUM>", "<NUM>"});
+    expect("93ed417 f770731f85deb7ce54a0c9aab8484644e695c488 0123456789ABCDEF0123456789abcdef",
+           {"<HEX>", "<HEX>", "<HEX>"});
+    expect("SHA:93ed417) (ABCDEF1) 1abcdef abc123", {"SHA:<HEX>)", "(<HEX>)", "<HEX>", "abc123"});
+    expect("deadbeef 1234567 12ab abc_93ed417 93ed417x 0x1a2b",
+           {"deadbeef", "<NUM>", "<NUM>ab", "abc_93ed417", "<NUM>ed417x", "<HEX>"});
+    expect("gabcdef1 abcdef1_ abcdef1g _abcdef1", {"gabcdef1", "abcdef1_", "abcdef1g", "_abcdef1"});
+    expect("2026-03-10", {"<NUM>-<NUM>-<NUM>"});
     expect("30ms utf8 x86 task_12 id=42", {"<NUM>ms", "utf8", "x86", "task_12", "id=<NUM>"});
     expect("Foo::bar std::dead abc::def", {"Foo::bar", "std::dead", "abc::def"});
     expect("2001:db8::1 ::1 192.0.2.1:8080", {"<IP>", "<IP>", "<IP>:<NUM>"});
