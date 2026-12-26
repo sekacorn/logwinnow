@@ -62,6 +62,20 @@ Expand-Archive -LiteralPath $zip.FullName -DestinationPath .\logwinnow
 如需从源码构建，请参阅[构建和测试说明](../../README.md#build-and-test)。
 在 Windows 上使用 Unicode 文件名需要 Windows 10 1903 或更高版本。
 
+### Linux x64
+
+Linux x64 版无需其他软件即可运行。请在新目录中下载压缩包，先验证校验和，再解压。
+
+```sh
+base=https://github.com/sekacorn/logwinnow/releases/download/v0.3.1
+file=logwinnow-0.3.1-linux-x64.tar.gz
+curl -fLO "$base/$file" &&
+curl -fLO "$base/$file.sha256" &&
+sha256sum -c "$file.sha256" &&
+tar -xzf "$file" &&
+./logwinnow --version
+```
+
 ## 用法
 
 ```text

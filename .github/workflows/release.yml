@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: 2026 Sekacorn
 # SPDX-License-Identifier: Apache-2.0
 
-name: Windows release
+name: Release
 
 on:
   push:
@@ -74,9 +74,81 @@ jobs:
             build/static/package/logwinnow-${{ env.VERSION }}-windows-x64.zip.sha256
           if-no-files-found: error
 
+  linux:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+
+      - name: Build, test, and package Linux x64
+        run: |
+          mkdir -p build/linux
+          docker run --rm -i -v "$PWD:/src:ro" -v "$PWD/build/linux:/out" \
+            -e GITHUB_EVENT_NAME -e GITHUB_REF_NAME alpine:3.23 sh -eu <<'ALPINE'
+          apk add --no-cache g++ musl-dev cmake make binutils tar
+          cmake -S /src -B /build -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_CXX_COMPILER=g++ -DCMAKE_EXE_LINKER_FLAGS=-static
+          version=$(sed -nE 's/^CMAKE_PROJECT_VERSION:STATIC=([0-9]+\.[0-9]+\.[0-9]+)$/\1/p' /build/CMakeCache.txt)
+          test -n "$version"
+          if [ "$GITHUB_EVENT_NAME" = push ] && [ "$GITHUB_REF_NAME" != "v$version" ]; then
+            echo "Expected tag v$version" >&2
+            exit 1
+          fi
+          cmake --build /build --parallel 2
+          ctest --test-dir /build --output-on-failure --no-tests=error
+
+          cd /build
+          strip logwinnow
+          chmod 0755 logwinnow
+          cp /src/README.md /src/LICENSE /src/NOTICE /src/THIRD_PARTY_NOTICES.md .
+          chmod 0644 README.md LICENSE NOTICE THIRD_PARTY_NOTICES.md
+          archive="logwinnow-$version-linux-x64.tar.gz"
+          tar --owner=0 --group=0 --numeric-owner -czf "/out/$archive" \
+            logwinnow README.md LICENSE NOTICE THIRD_PARTY_NOTICES.md
+          cd /out
+          sha256sum "$archive" > "$archive.sha256"
+          sha256sum -c "$archive.sha256"
+          mkdir -p extracted
+          tar -xzf "$archive" -C extracted
+          readelf -h -l -d extracted/logwinnow > elf.txt
+          grep -E 'Machine: +Advanced Micro Devices X86-64$' elf.txt
+          if grep -E 'INTERP|NEEDED' elf.txt; then
+            echo "Unexpected runtime dependency" >&2
+            exit 1
+          fi
+          echo "$version" > version
+          ALPINE
+
+      - name: Test the extracted package
+        run: |
+          version=$(cat build/linux/version)
+          for image in debian:11 almalinux:8 alpine:3.23; do
+            echo "Checking $image"
+            docker run --rm -i -v "$PWD/build/linux/extracted:/app:ro" \
+              -e VERSION="$version" "$image" sh -eu <<'CHECK'
+          actual=$(/app/logwinnow --version)
+          echo "$actual"
+          test "$actual" = "logwinnow $VERSION"
+          printf 'INFO ready\n' > /tmp/before.log
+          printf 'INFO ready\nERROR timeout\n' > /tmp/after.log
+          status=0
+          /app/logwinnow diff /tmp/before.log /tmp/after.log --fail-on new || status=$?
+          test "$status" -eq 1
+          CHECK
+          done
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux-x64
+          path: |
+            build/linux/*.tar.gz
+            build/linux/*.tar.gz.sha256
+          if-no-files-found: error
+
   draft:
     if: github.event_name == 'push' && github.ref_type == 'tag'
-    needs: build
+    needs: [build, linux]
     runs-on: windows-2022
     permissions:
       contents: write
@@ -85,6 +157,10 @@ jobs:
         with:
           name: windows-x64
           path: package
+      - uses: actions/download-artifact@v4
+        with:
+          name: linux-x64
+          path: package
       - name: Create draft release
         shell: pwsh
         env:
@@ -92,4 +168,5 @@ jobs:
         run: |
           $version = $env:GITHUB_REF_NAME.Substring(1)
           $zip = "package/logwinnow-$version-windows-x64.zip"
-          gh release create "$env:GITHUB_REF_NAME" "$zip" "$zip.sha256" --repo "$env:GITHUB_REPOSITORY" --verify-tag --draft --generate-notes
+          $tar = "package/logwinnow-$version-linux-x64.tar.gz"
+          gh release create "$env:GITHUB_REF_NAME" "$zip" "$zip.sha256" "$tar" "$tar.sha256" --repo "$env:GITHUB_REPOSITORY" --verify-tag --draft --generate-notes

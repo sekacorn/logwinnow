@@ -62,6 +62,20 @@ ZIP ファイルにはプログラムとドキュメントが含まれていま�
 ソースからビルドする場合は、[ビルドとテストの手順](../../README.md#build-and-test)を参照してください。
 Windows で Unicode のファイル名を使うには、Windows 10 バージョン 1903 以降が必要です。
 
+### Linux x64
+
+Linux x64 版の実行に追加のソフトウェアは不要です。新しいディレクトリにアーカイブをダウンロードし、チェックサムを確認してから展開します。
+
+```sh
+base=https://github.com/sekacorn/logwinnow/releases/download/v0.3.1
+file=logwinnow-0.3.1-linux-x64.tar.gz
+curl -fLO "$base/$file" &&
+curl -fLO "$base/$file.sha256" &&
+sha256sum -c "$file.sha256" &&
+tar -xzf "$file" &&
+./logwinnow --version
+```
+
 ## 使い方
 
 ```text

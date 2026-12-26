@@ -627,23 +627,47 @@ Show how to compare the same GitHub Actions job from two runs in Bash with `gh` 
 Explain incomplete logs and Windows PowerShell 5.1 output encoding.
 Add a License section with a link to `LICENSE`.
 
-## Windows release workflow
+## Release workflow
 
-Run `.github/workflows/release.yml` on pushes of tags that match `v*` and on manual dispatch.
+Run `Release` in `.github/workflows/release.yml` on pushes of tags that match `v*` and on manual dispatch.
+For a tag push, both build jobs must check that the tag equals `v` followed by the CMake project version.
+Stop if a check or test fails.
+
+### Windows x64
+
 Build x64 Release on windows-2022 with the static MSVC runtime (`MultiThreaded`).
-Run all tests on that build. Stop on failure. For a tag push, require an exact match
-between the tag and `v` followed by the CMake project version.
+Run all tests on that build.
 Check `dumpbin /dependents` on the executable. Stop on a tool error or a dependency on
 a VCRUNTIME, MSVCP, or api-ms-win-crt DLL.
 
 Create `logwinnow-<version>-windows-x64.zip` with `logwinnow.exe`, `README.md`, `LICENSE`,
 `NOTICE`, and `THIRD_PARTY_NOTICES.md` at the root. Write a separate `.zip.sha256` file.
-Upload both files as a workflow artifact. Stop there for manual runs.
-For a tag push, use the runner's GitHub CLI to create a draft release with both files.
-Use only GitHub actions. Give only the draft release job write access to contents.
-All other jobs have read access to contents.
 Document ZIP installation, PowerShell checksum verification, and the SmartScreen warning
 for an unsigned program.
+
+### Linux x64
+
+On ubuntu-24.04, use `docker run` with the official `alpine:3.23` image.
+Build in Release mode with GCC and musl. Set `-static` in the workflow only.
+Run all tests in the container with `ctest --no-tests=error`. Strip the executable.
+Use `readelf` to verify the x86-64 architecture and the absence of an interpreter
+and dynamic `NEEDED` entries.
+
+Create `logwinnow-<version>-linux-x64.tar.gz` with `logwinnow`, `README.md`, `LICENSE`,
+`NOTICE`, and `THIRD_PARTY_NOTICES.md` at the root. Use mode 0755 for the executable.
+Set the owner and group of each entry to numeric ID 0 without names.
+Write a separate `.tar.gz.sha256` file and verify it with `sha256sum -c`.
+Extract the archive. In `debian:11`, `almalinux:8`, and `alpine:3.23`, check the extracted
+program's version and require exit code 1 for a new message with `--fail-on new`.
+Include the musl MIT notice for the Linux package. Document installation in all eight READMEs.
+
+### Artifacts and draft release
+
+Upload each package and its checksum as a workflow artifact. Stop there for manual runs.
+For a tag push, wait for both build jobs to pass. Use the runner's GitHub CLI
+to create one draft release with all four files.
+Use only GitHub actions. Give only the draft release job write access to contents.
+All other jobs have read access to contents.
 
 ## Distribution
 

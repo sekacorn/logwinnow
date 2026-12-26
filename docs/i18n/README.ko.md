@@ -62,6 +62,20 @@ ZIP 파일에는 프로그램과 문서가 들어 있습니다. Visual C++ 재�
 소스에서 빌드하려면 [빌드 및 테스트 방법](../../README.md#build-and-test)을 참고하세요.
 Windows에서 유니코드 파일 이름을 사용하려면 Windows 10 버전 1903 이상이 필요합니다.
 
+### Linux x64
+
+Linux x64 패키지는 별도 소프트웨어 없이 실행됩니다. 새 디렉터리에서 압축 파일을 다운로드하고 체크섬을 확인한 후 압축을 푸세요.
+
+```sh
+base=https://github.com/sekacorn/logwinnow/releases/download/v0.3.1
+file=logwinnow-0.3.1-linux-x64.tar.gz
+curl -fLO "$base/$file" &&
+curl -fLO "$base/$file.sha256" &&
+sha256sum -c "$file.sha256" &&
+tar -xzf "$file" &&
+./logwinnow --version
+```
+
 ## 사용법
 
 ```text

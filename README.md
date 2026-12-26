@@ -65,6 +65,20 @@ The program is not signed. Windows SmartScreen can show a warning.
 To build from source, see [Build and test](#build-and-test).
 On Windows, Unicode file names require Windows 10 version 1903 or later.
 
+### Linux x64
+
+The Linux x64 package needs no other software to run. In a new directory, download the archive and verify its checksum before extraction.
+
+```sh
+base=https://github.com/sekacorn/logwinnow/releases/download/v0.3.1
+file=logwinnow-0.3.1-linux-x64.tar.gz
+curl -fLO "$base/$file" &&
+curl -fLO "$base/$file.sha256" &&
+sha256sum -c "$file.sha256" &&
+tar -xzf "$file" &&
+./logwinnow --version
+```
+
 ## Usage
 
 ```text

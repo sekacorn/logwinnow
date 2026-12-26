@@ -62,6 +62,20 @@ O ZIP contém o programa e a documentação. Não é necessário instalar o Paco
 Para compilar o programa a partir do código-fonte, consulte as [instruções de compilação e testes](../../README.md#build-and-test).
 No Windows, nomes de arquivo com caracteres Unicode exigem o Windows 10 versão 1903 ou posterior.
 
+### Linux x64
+
+O pacote para Linux x64 não precisa de outros programas para ser executado. Baixe o arquivo em um novo diretório e verifique a soma de verificação antes de extrair o conteúdo.
+
+```sh
+base=https://github.com/sekacorn/logwinnow/releases/download/v0.3.1
+file=logwinnow-0.3.1-linux-x64.tar.gz
+curl -fLO "$base/$file" &&
+curl -fLO "$base/$file.sha256" &&
+sha256sum -c "$file.sha256" &&
+tar -xzf "$file" &&
+./logwinnow --version
+```
+
 ## Uso
 
 ```text

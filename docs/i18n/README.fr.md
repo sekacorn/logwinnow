@@ -62,6 +62,20 @@ L’archive contient le programme et sa documentation. Le redistribuable Visual 
 Pour compiler le programme à partir des sources, consultez les [instructions de compilation et de test](../../README.md#build-and-test).
 Sous Windows, les noms de fichiers Unicode nécessitent Windows 10 version 1903 ou ultérieure.
 
+### Linux x64
+
+Le programme pour Linux x64 fonctionne sans logiciel supplémentaire. Dans un nouveau dossier, téléchargez l’archive et vérifiez sa somme de contrôle avant de l’extraire.
+
+```sh
+base=https://github.com/sekacorn/logwinnow/releases/download/v0.3.1
+file=logwinnow-0.3.1-linux-x64.tar.gz
+curl -fLO "$base/$file" &&
+curl -fLO "$base/$file.sha256" &&
+sha256sum -c "$file.sha256" &&
+tar -xzf "$file" &&
+./logwinnow --version
+```
+
 ## Utilisation
 
 ```text

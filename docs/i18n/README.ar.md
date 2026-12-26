@@ -72,6 +72,24 @@ Expand-Archive -LiteralPath $zip.FullName -DestinationPath .\logwinnow
 للبناء من الشفرة المصدرية، راجع [تعليمات البناء والاختبار](../../README.md#build-and-test).
 يتطلب استخدام أسماء ملفات Unicode على Windows الإصدار 1903 من Windows 10 أو إصدارًا أحدث.
 
+### Linux x64
+
+لا يتطلب تشغيل حزمة Linux x64 أي برامج إضافية. نزّل الأرشيف في مجلد جديد وتحقّق من المجموع الاختباري قبل فك الضغط.
+
+</div>
+
+```sh
+base=https://github.com/sekacorn/logwinnow/releases/download/v0.3.1
+file=logwinnow-0.3.1-linux-x64.tar.gz
+curl -fLO "$base/$file" &&
+curl -fLO "$base/$file.sha256" &&
+sha256sum -c "$file.sha256" &&
+tar -xzf "$file" &&
+./logwinnow --version
+```
+
+<div dir="rtl">
+
 ## الاستخدام
 
 </div>
