@@ -21,6 +21,12 @@ static void tests() {
     expect("deadbeef 1234567 12ab abc_93ed417 93ed417x 0x1a2b",
            {"deadbeef", "<NUM>", "<NUM>ab", "abc_93ed417", "<NUM>ed417x", "<HEX>"});
     expect("gabcdef1 abcdef1_ abcdef1g _abcdef1", {"gabcdef1", "abcdef1_", "abcdef1g", "_abcdef1"});
+    expect("-93ed417 +93ed417 --93ed417 SHA=+93ed417 req-93ed417",
+           {"-<HEX>", "+<HEX>", "--<HEX>", "SHA=+<HEX>", "req-<HEX>"});
+    expect("-550e8400-e29b-41d4-a716-446655440000 +192.0.2.1 -2001:db8::1",
+           {"-<UUID>", "+<IP>", "-<IP>"});
+    expect("+2026-03-10T14:25:36Z -2026-03-10 14:25:36,123", {"+<TIME>", "-<TIME>"});
+    expect("-42 +42 -42.5 +3.14", {"<NUM>", "<NUM>", "<NUM>", "<NUM>"});
     expect("2026-03-10", {"<NUM>-<NUM>-<NUM>"});
     expect("30ms utf8 x86 task_12 id=42", {"<NUM>ms", "utf8", "x86", "task_12", "id=<NUM>"});
     expect("Foo::bar std::dead abc::def", {"Foo::bar", "std::dead", "abc::def"});

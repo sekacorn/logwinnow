@@ -33,6 +33,10 @@ target_include_directories(logwinnow_core PUBLIC src)
 target_include_directories(logwinnow_core SYSTEM PRIVATE third_party)
 
 add_executable(logwinnow src/cli.cpp)
+if(MSVC)
+    target_sources(logwinnow PRIVATE src/logwinnow.manifest)
+endif()
+target_compile_definitions(logwinnow PRIVATE LOGWINNOW_VERSION="${PROJECT_VERSION}")
 target_link_libraries(logwinnow PRIVATE logwinnow_core)
 install(TARGETS logwinnow RUNTIME DESTINATION bin)
 
@@ -44,5 +48,5 @@ if(BUILD_TESTING)
         add_test(NAME ${module} COMMAND test_${module})
     endforeach()
     add_test(NAME cli COMMAND ${CMAKE_COMMAND} "-DPROGRAM=$<TARGET_FILE:logwinnow>"
-             -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/cli.cmake")
+             "-DEXPECTED_VERSION=${PROJECT_VERSION}" -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/cli.cmake")
 endif()

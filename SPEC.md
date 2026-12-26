@@ -57,6 +57,11 @@ Use quotation marks around a path that contains spaces.
 | `--verbose` | Write file and template counts to standard error. | Off |
 | `--help` | Show the command and options on standard output. Exit without opening the files. | Off |
 
+Accept `logwinnow --version` only when `--version` is the sole argument.
+Print `logwinnow`, a space, the CMake project version, and a newline on standard output.
+Exit with code 0. Reject any combination of `--version` and other arguments with code 2.
+Include the standalone command in the help text.
+
 Use `logwinnow --help` or `logwinnow diff --help` for help.
 You can also put `--help` in an option position after both paths.
 Read the arguments from left to right. Stop at a valid help option.
@@ -188,6 +193,10 @@ ASCII decimal digit and one letter from A through F or a through f. Neither adja
 character can be an ASCII letter, a decimal digit, or an underscore.
 For example, `SHA:93ed417)` becomes `SHA:<HEX>)`.
 Then check for a hexadecimal value with the prefix `0x` or `0X` and one or more hexadecimal digits.
+
+Keep a plus or minus sign as text if a timestamp, UUID, IP address, or hexadecimal ID
+without a prefix starts immediately after it. Mask the value after the sign as usual.
+For example, `-93ed417` becomes `-<HEX>` and `SHA=+93ed417` becomes `SHA=+<HEX>`.
 
 Mask signed and unsigned decimal numbers.
 A number can start at the start of a line or after a character other than an ASCII letter, digit, or underscore.
@@ -371,7 +380,7 @@ results for that template. Keep the text valid for the lifetime of the results.
 
 | Exit code | Condition |
 | --- | --- |
-| 0 | Help was requested, or no reported result matches a selected category. |
+| 0 | Help or the version was requested, or no reported result matches a selected category. |
 | 1 | At least one reported result matches a category in `--fail-on`. |
 | 2 | The command is invalid, a file check failed, the passes disagree, or an input or output operation failed. |
 
@@ -432,6 +441,7 @@ Do not store pointers to vector elements in the tree.
 - An invalid byte such as `0xFF` and the literal text `\xFF` look the same in a report.
   A literal `<*>` looks the same as a wildcard.
 
+- A value such as `123456B` can look like a hexadecimal ID and become `<HEX>`.
 - In text logs, number masks can hide changes in values. For example, HTTP status codes `200` and `500` both become `<NUM>`.
 - Line order can affect which templates the first pass creates.
 - A change to one word in a long message can match an existing template.
@@ -439,8 +449,6 @@ Do not store pointers to vector elements in the tree.
   With five baseline occurrences of the first line, the default settings report `failed` at position 6.
   A limit of 0.9 separates the lines. A higher limit can increase the number of templates.
 - Many different messages in one leaf can still cause a quadratic number of comparisons on the first pass.
-- On Windows, the command line can lose Japanese characters in file names.
-  Use a path with ASCII characters if this occurs.
 - Memory use increases with the number of templates. The reader also needs space for the longest line.
 - An empty JSON string and a string that contains only two quotation marks look the same.
 - JSON values of different types can look the same. For example, `null` and `"null"` give the same token.
@@ -454,6 +462,9 @@ Do not store pointers to vector elements in the tree.
 Use CMake with C++17 and `CMAKE_CXX_EXTENSIONS` set to `OFF`.
 Set `CMAKE_CXX_STANDARD_REQUIRED` to `ON`.
 Use standard C++17 facilities and the approved nlohmann/json 3.12.0 header. Do not use platform-specific code.
+For MSVC builds only, use CMake to embed an application manifest in `logwinnow`.
+Set `activeCodePage` to `UTF-8` to support Unicode file names.
+This feature requires Windows 10 version 1903 or later.
 Do not require third-party runtime libraries.
 Use RAII for resources. Do not use raw `new` or `delete`, C-style arrays, or macros for program logic.
 
@@ -516,7 +527,7 @@ Do not add a command-line test hook. Do not use timing or delays.
 | Missing file | A diagnostic on standard error and exit code 2. |
 | A directory as either input | The tool rejects the input with exit code 2. |
 | Paths with spaces | Both passes read the correct files. |
-| A file named `日本語.log` on Windows | Record the result of a command-line test. Document any failure to open the path. |
+| Japanese, Chinese, Korean, Arabic, and accented French file names on all platforms | The comparison gives the same report as for ASCII file names. |
 | A UTF-8 byte order mark in either file | The initial mark has no effect on the report. A later mark stays in the line. |
 | A UTF-16 byte order mark in either file, in each byte order | Exit code 2 and a request to convert the file to UTF-8. |
 | An exact template gains wildcards and a better match appears | Both passes select the better match for the original line. |
@@ -552,6 +563,8 @@ Do not add a command-line test hook. Do not use timing or delays.
 | Matching and nonmatching failure categories | The report stays the same. The exit codes are 1 and 0. |
 | Invalid options | A diagnostic on standard error and exit code 2. |
 | `--help` after `--fail-on`, `--threshold`, `--format`, or `--unknown` | Exit code 2 for each command. |
+| A sign before an ID, timestamp, UUID, or IP address | Keep the sign and mask the complete value. Keep signed decimal and date behavior unchanged. |
+| `--version` alone and with other arguments | Check the CMake version, output, diagnostics, and exit codes. |
 | A valid help option after both paths | Show help without opening either file. Exit with code 0. |
 | Baseline levels `INFO` and `[INFO]`, candidate levels `ERROR` and `[ERROR]` | The new template shows `ERROR`. The missing template shows `INFO` even if the template texts are equal. |
 | Equal template text in one category | Sort by severity, then by template ID. |
@@ -599,6 +612,24 @@ Include command usage, examples, the limitations above, and possible improvement
 Show how to compare the same GitHub Actions job from two runs in Bash with `gh` and `cut`.
 Explain incomplete logs and Windows PowerShell 5.1 output encoding.
 Add a License section with a link to `LICENSE`.
+
+## Windows release workflow
+
+Run `.github/workflows/release.yml` on pushes of tags that match `v*` and on manual dispatch.
+Build x64 Release on windows-2022 with the static MSVC runtime (`MultiThreaded`).
+Run all tests on that build. Stop on failure. For a tag push, require an exact match
+between the tag and `v` followed by the CMake project version.
+Check `dumpbin /dependents` on the executable. Stop on a tool error or a dependency on
+a VCRUNTIME, MSVCP, or api-ms-win-crt DLL.
+
+Create `logwinnow-<version>-windows-x64.zip` with `logwinnow.exe`, `README.md`, `LICENSE`,
+`NOTICE`, and `THIRD_PARTY_NOTICES.md` at the root. Write a separate `.zip.sha256` file.
+Upload both files as a workflow artifact. Stop there for manual runs.
+For a tag push, use the runner's GitHub CLI to create a draft release with both files.
+Use only GitHub actions. Give only the draft release job write access to contents.
+All other jobs have read access to contents.
+Document ZIP installation, PowerShell checksum verification, and the SmartScreen warning
+for an unsigned program.
 
 ## Distribution
 

@@ -16,6 +16,7 @@ using namespace logwinnow;
 using View = std::string_view;
 
 constexpr View help = R"(Usage: logwinnow diff <baseline> <candidate> [options]
+       logwinnow --version     Show the version and exit
 
   --format text|json       Output format (default text)
   --threshold <ratio>      Minimum change factor above 1 (default 2)
@@ -37,6 +38,7 @@ struct Options {
     bool json = false;
     bool verbose = false;
     bool show_help = false;
+    bool show_version = false;
     double threshold = 2;
     Count minimum = 5;
     double similarity = 0.7;
@@ -69,6 +71,13 @@ void categories(Options& options, View list) {
 
 Options parse(const std::vector<View>& args) {
     Options options;
+    if (std::find(args.begin(), args.end(), "--version") != args.end()) {
+        if (args.size() != 1) {
+            throw std::invalid_argument("Use --version alone");
+        }
+        options.show_version = true;
+        return options;
+    }
     if (args == std::vector<View>{"--help"} || args == std::vector<View>{"diff", "--help"}) {
         options.show_help = true;
         return options;
@@ -156,7 +165,9 @@ int main(int argc, char** argv) {
         const std::vector<View> args(argv + 1, argv + argc);
         int status = 0;
         const auto options = parse(args);
-        if (options.show_help) {
+        if (options.show_version) {
+            std::cout << "logwinnow " << LOGWINNOW_VERSION << '\n';
+        } else if (options.show_help) {
             std::cout << help;
         } else {
             status = run(options);

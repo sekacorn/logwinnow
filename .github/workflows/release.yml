@@ -1,0 +1,95 @@
+# SPDX-FileCopyrightText: 2026 Sekacorn
+# SPDX-License-Identifier: Apache-2.0
+
+name: Windows release
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+
+      - name: Configure the static x64 build
+        run: cmake -S . -B build/static -G "Visual Studio 17 2022" -A x64 -DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreaded
+
+      - name: Check the project version
+        shell: pwsh
+        run: |
+          $match = Select-String -Path build/static/CMakeCache.txt -Pattern '^CMAKE_PROJECT_VERSION:STATIC=(\d+\.\d+\.\d+)$'
+          if (!$match) { throw "Cannot read the CMake project version" }
+          $version = $match.Matches[0].Groups[1].Value
+          if ($env:GITHUB_EVENT_NAME -eq 'push' -and $env:GITHUB_REF_NAME -cne "v$version") {
+            throw "Expected tag v$version"
+          }
+          "VERSION=$version" >> $env:GITHUB_ENV
+
+      - name: Build Release
+        run: cmake --build build/static --config Release --parallel
+
+      - name: Test Release
+        run: ctest --test-dir build/static -C Release --output-on-failure --no-tests=error
+
+      - name: Check DLL dependencies
+        shell: pwsh
+        run: |
+          $vs = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+          if (!$vs) { throw "Cannot find Visual Studio" }
+          $dumpbin = Get-ChildItem "$vs\VC\Tools\MSVC\*\bin\Hostx64\x64\dumpbin.exe" | Sort-Object FullName -Descending | Select-Object -First 1
+          if (!$dumpbin) { throw "Cannot find dumpbin" }
+          $deps = & $dumpbin.FullName /dependents build/static/Release/logwinnow.exe
+          if ($LASTEXITCODE -ne 0) { throw "dumpbin failed" }
+          $deps
+          if (!($deps -match '\.dll\s*$')) { throw "No DLL dependencies found in dumpbin output" }
+          if ($deps -match '(VCRUNTIME|MSVCP|api-ms-win-crt).*\.dll') {
+            throw "The executable requires a dynamic C or C++ runtime"
+          }
+
+      - name: Package Windows x64
+        shell: pwsh
+        run: |
+          $dir = 'build/static/package'
+          New-Item -ItemType Directory -Force -Path $dir | Out-Null
+          $name = "logwinnow-$env:VERSION-windows-x64.zip"
+          $zip = Join-Path $dir $name
+          $files = 'build/static/Release/logwinnow.exe', 'README.md', 'LICENSE', 'NOTICE', 'THIRD_PARTY_NOTICES.md'
+          Compress-Archive -LiteralPath $files -DestinationPath $zip -Force
+          $hash = (Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash
+          "$hash  $name" | Set-Content -LiteralPath "$zip.sha256" -Encoding ascii
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-x64
+          path: |
+            build/static/package/logwinnow-${{ env.VERSION }}-windows-x64.zip
+            build/static/package/logwinnow-${{ env.VERSION }}-windows-x64.zip.sha256
+          if-no-files-found: error
+
+  draft:
+    if: github.event_name == 'push' && github.ref_type == 'tag'
+    needs: build
+    runs-on: windows-2022
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: windows-x64
+          path: package
+      - name: Create draft release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $version = $env:GITHUB_REF_NAME.Substring(1)
+          $zip = "package/logwinnow-$version-windows-x64.zip"
+          gh release create "$env:GITHUB_REF_NAME" "$zip" "$zip.sha256" --repo "$env:GITHUB_REPOSITORY" --verify-tag --draft --generate-notes

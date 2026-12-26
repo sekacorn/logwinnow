@@ -197,7 +197,7 @@ struct Match {
     View label;
 };
 
-Match match(View s, char previous) {
+Match match_id(View s, char previous) {
     if (const auto n = timestamp(s)) {
         return {n, time_label};
     }
@@ -215,6 +215,14 @@ Match match(View s, char previous) {
     if (const auto n = hex_id(s)) {
         return {n, hex_label};
     }
+    return {0, {}};
+}
+
+Match match(View s, char previous) {
+    const auto id = match_id(s, previous);
+    if (id.length || word(previous)) {
+        return id;
+    }
     if (s.size() >= 3 && s[0] == '0' && (s[1] == 'x' || s[1] == 'X') && hex(s[2])) {
         std::size_t n = 3;
         while (n < s.size() && hex(s[n])) {
@@ -223,6 +231,10 @@ Match match(View s, char previous) {
         return {n, hex_label};
     }
     const std::size_t sign = s.front() == '-' || s.front() == '+' ? 1 : 0;
+    // Leave the sign for display before the decimal scanner can consume an ID prefix.
+    if (sign && s.size() > 1 && digit(s[1]) && match_id(s.substr(1), s.front()).length) {
+        return {0, {}};
+    }
     auto n = digits(s.substr(sign));
     if (!n) {
         return {0, {}};
