@@ -107,15 +107,27 @@ Never put JSON and text lines in the same template.
 Use the last occurrence of a duplicate key. Flatten nested objects with a dot between names.
 Start the root at depth zero. Expand through eight nested levels. Use `<OBJECT>` for deeper
 objects and empty field objects. Validate all input, including skipped contents.
+Limit the total size of flattened names to the smaller of 65,536 bytes and four times
+the original line length in bytes. Include spaces and tabs. Exclude the line ending.
+Check the length before multiplication to prevent integer overflow.
+Count each complete name before filtering, including each intermediate object name used
+as a prefix. Count parent names and separating dots again in each descendant name.
+Check the remaining byte limit before you build each name. If a name exceeds the
+remaining limit, stop flattening. Discard all fields and process the original complete
+line as text. Apply the same limit in both passes.
+
 Sort the flattened names in byte order. For a collision between a literal dotted name
 and a nested path, use the last field in sorted object traversal.
-Ignore a field if the last name part is `time`, `ts`, `timestamp`, or `@timestamp`.
+After flattening, ignore a field only if the last part of its complete name is
+`time`, `ts`, `timestamp`, or `@timestamp`. Expand objects with these names as usual.
+For example, keep `time.status` in both nested and dotted forms.
 Compare special names without regard to ASCII letter case. Keep the spelling of other names.
 
 Select the first string in order of priority from `message`, `msg`, and `event`.
 Select the first known severity from `level`, `severity`, `lvl`, `levelname`, `loglevel`, and
-`log.level`. Accept the severity words below and numeric levels 10, 20, 30, 40, 50, and 60
-for TRACE, DEBUG, INFO, WARN, ERROR, and FATAL. Use sorted name order for equal priority.
+`log.level`. Accept the severity words below and only the JSON integers 10, 20, 30, 40, 50, and 60
+for TRACE, DEBUG, INFO, WARN, ERROR, and FATAL. Do not accept decimal or exponent forms
+such as `30.0` or `3e1`. Use sorted name order for equal priority.
 Remove only the selected fields. If no severity matches, use `none` and keep the fields.
 If no message matches, use zero message tokens.
 
@@ -424,6 +436,7 @@ Do not store pointers to vector elements in the tree.
 - On Windows, the command line can lose Japanese characters in file names.
   Use a path with ASCII characters if this occurs.
 - Memory use increases with the number of templates. The reader also needs space for the longest line.
+- An empty JSON string and a string that contains only two quotation marks look the same.
 - Optional JSON fields can create separate templates.
 - Users cannot configure the special JSON field names.
 - A line count check cannot detect all changes to a file. A change can leave the line count the same.
@@ -543,6 +556,12 @@ Test a large `--min-count` that would cause overflow in a 64-bit multiplication.
 Check names with many different values, pod names with digits, masks, fixed positions, and identical files.
 Compare the first three categories with the previous release on generated logs.
 Ignore only the four added JSON fields in these categories. Time both versions on two 200,000-line files.
+
+Test flattened names at four times the line length and one byte above that limit.
+Keep Kubernetes labels, nested HTTP headers, and eight levels of one-letter names as JSON.
+Test JSON names at 65,536 and 65,537 bytes. Include a long parent with many children and
+long names at all eight nested levels. Compare nested and dotted time fields when status
+changes from 200 to 500. Check severities `30`, `30.0`, `3e1`, and `30.000000000000000001`.
 
 Test mixed formats, field order, random trace IDs, all special names and precedence, new errors,
 changed results and HTTP status, and complete reports in both formats. Include 100,000 nested

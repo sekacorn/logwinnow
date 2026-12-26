@@ -19,6 +19,60 @@ static std::string describe(const std::string& line) {
     return parsed.json->level + ":" + miner.templates().front().text();
 }
 
+static void name_limits() {
+    const auto fallback = [](const std::string& line) {
+        std::vector<bool> masks;
+        const auto expected = tokenize(line, &masks);
+        const auto first = parse_line(line);
+        const auto second = parse_line(line, true);
+        check(!first.json && !second.json && first.message == expected &&
+              second.message == expected && second.masked == masks,
+              "use the complete text line on both passes above the name limit");
+    };
+
+    const auto stays_json = [](const std::string& line) {
+        check(parse_line(line).json && parse_line(line, true).json, "expected JSON in both passes");
+    };
+
+    // With a parent of length n, the line has n + 30 bytes and the names use 5n + 8.
+    const auto four_children = [](std::size_t n) {
+        return "{\"" + std::string(n, 'p') + R"(":{"a":1,"b":1,"c":1,"d":1}})";
+    };
+    stays_json(four_children(112)); // 568 = 4 * 142
+    fallback(four_children(113));   // 573 = 4 * 143 + 1
+    stays_json(" " + four_children(113));
+
+    stays_json(R"({"metadata":{"labels":{"app":"web","env":"prod","tier":"api","team":"ops","zone":"a"}}})");
+    stays_json(R"({"http":{"request":{"method":"GET","headers":{"host":"example.org","accept":"text/plain"}}}})");
+    stays_json(R"({"a":{"b":{"c":{"d":{"e":{"f":{"g":{"h":{"i":1}}}}}}}}})");
+
+    // The parent uses 32,767 bytes. The complete child name uses 32,769.
+    const auto parent = "{\"" + std::string(32767, 'p') + "\":{\"";
+    check(parse_line(parent + "x\":42}}").json.has_value(), "65536 name bytes");
+    fallback(parent + "xx\":42}}");
+    fallback(parent + "\\u00e9\":42}}");
+
+    std::string wide = "{\"message\":\"keep 42\",\"" + std::string(8192, 'p') + "\":{";
+    for (int i = 0; i < 2000; ++i) {
+        wide += "\"k" + std::to_string(i) + "\":0,";
+    }
+    wide += "\"last\":1}}";
+    fallback(wide);
+
+    // Eight intermediate paths use 50,428 bytes. The leaf prefix adds 11,208.
+    std::string nested;
+    for (int i = 0; i < 8; ++i) {
+        nested += "{\"" + std::string(1400, 'a') + "\":";
+    }
+    nested += "{\"" + std::string(3900, 'b');
+    const auto end = "\":1" + std::string(9, '}');
+    fallback(nested + end);
+    // Add whitespace to reach 16,384 bytes and test the absolute limit independently.
+    nested.insert(0, 16384 - nested.size() - end.size(), ' ');
+    check(parse_line(nested + end).json.has_value(), "eight levels at the name limit");
+    fallback(nested + "x" + end);
+}
+
 static void parsing() {
     for (const std::string key : {"MeSSage", "MsG", "eVeNt"}) {
         check(describe("{\"" + key + "\":\"hello 42\"}") == "none:hello <NUM>", key);
@@ -31,7 +85,12 @@ static void parsing() {
         check(describe("{\"log\":{\"Level\":" + std::to_string(number) + "}}") == level + ":", level);
         number += 10;
     }
-    check(describe(R"({"level":3e1,"msg":"ERROR here"})") == "INFO:ERROR here", "numeric level");
+    check(describe(R"({"level":30,"msg":"ERROR here"})") == "INFO:ERROR here", "integer level");
+    for (const std::string number_text : {"30.0", "3e1", "30.000000000000000001"}) {
+        check(describe("{\"level\":" + number_text + "}") == "none:level=<NUM>", number_text);
+    }
+    check(describe(R"({"level":30.0,"severity":50})") == "ERROR:level=<NUM>",
+          "skip decimal severity and try the next field");
     check(describe(R"({"event":"e","msg":"m","message":"first","level":"INFO","lvl":"WARN"})")
           == "INFO:first event=e lvl=WARN msg=m", "priority");
     check(describe(R"({"level":"unknown","severity":"eRrOr","message":false,"msg":"backup"})")
@@ -70,6 +129,7 @@ static void parsing() {
 }
 
 static void tests() {
+    name_limits();
     parsing();
     TestFiles files("json");
     auto run = [&](const std::string& a, const std::string& b, std::size_t count, double limit = 0.7) {
@@ -100,6 +160,20 @@ static void tests() {
         }
         return log;
     };
+    for (const std::string name : {"time", "Ts", "TIMESTAMP", "@timestamp"}) {
+        for (const bool nested : {true, false}) {
+            const auto line = [&](int status) {
+                return "{\"" + name + (nested ? "\":{\"status\":" : ".status\":") +
+                       std::to_string(status) + (nested ? "}}" : "}");
+            };
+            const auto changes = run(repeat(line(200)), line(500), 1);
+            const auto prefix = name + ".status=";
+            check(changes.size() == 1 && changes[0].category == Category::value &&
+                  *changes[0].text == prefix + "<*>" &&
+                  changes[0].values.value().baseline == Tokens{prefix + "200"} &&
+                  changes[0].values->added.at(0).value == prefix + "500", line(500));
+        }
+    }
     const auto fields = run(repeat(R"({"v2":"old","node":"blue","x":true,"status":"ok"})"),
                             R"({"node":"pod7","v2":"new","x":"id=42","status":"E-33"})", 1, 1);
     check(fields.size() == 2 && fields[0].values.value().added.at(0).value == "status=E-33" &&

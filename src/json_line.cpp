@@ -8,7 +8,6 @@
 #include <algorithm>
 #include <array>
 #include <map>
-#include <sstream>
 
 namespace logwinnow {
 namespace {
@@ -16,6 +15,8 @@ namespace {
 using Json = nlohmann::json;
 using View = std::string_view;
 using Fields = std::map<std::string, const Json*>;
+constexpr std::size_t max_flattened_name_bytes = 65536;
+constexpr std::size_t name_expansion_factor = 4;
 
 std::string lower(View name) {
     std::string result(name);
@@ -118,19 +119,28 @@ struct Numbers {
     }
 };
 
-void flatten(const Json& object, const std::string& prefix, unsigned depth, Fields& fields) {
+bool flatten(const Json& object, const std::string& parent, unsigned depth,
+             Fields& fields, std::size_t& remaining) {
     for (auto it = object.begin(); it != object.end(); ++it) {
-        const auto name = prefix + it.key();
-        const auto part = last_part(name);
-        if (part == "time" || part == "ts" || part == "timestamp" || part == "@timestamp") {
+        // Charge the full path, including intermediate names, before allocating it.
+        const auto prefix_size = parent.size() + (depth ? 1u : 0u);
+        if (prefix_size > remaining || it.key().size() > remaining - prefix_size) {
+            return false;
+        }
+        remaining -= prefix_size + it.key().size();
+        const auto name = depth ? parent + "." + it.key() : it.key();
+        if (it->is_object() && !it->empty() && depth < 8) {
+            if (!flatten(*it, name, depth + 1, fields, remaining)) {
+                return false;
+            }
             continue;
         }
-        if (it->is_object() && !it->empty() && depth < 8) {
-            flatten(*it, name + ".", depth + 1, fields);
-        } else {
+        const auto part = last_part(name);
+        if (part != "time" && part != "ts" && part != "timestamp" && part != "@timestamp") {
             fields[name] = &it.value();
         }
     }
+    return true;
 }
 
 std::string level_of(const Json& value, const Numbers& numbers) {
@@ -142,17 +152,6 @@ std::string level_of(const Json& value, const Numbers& numbers) {
         const auto number = numbers.get(value);
         if (number.size() == 2 && number[0] >= '1' && number[0] <= '6' && number[1] == '0') {
             return std::string(levels[number[0] - '1']);
-        }
-        if (number.find_first_of(".eE") != View::npos) {
-            std::istringstream input{std::string(number)};
-            double numeric = 0;
-            if (input >> numeric) {
-                for (std::size_t i = 0; i < levels.size(); ++i) {
-                    if (numeric == 10.0 * static_cast<double>(i + 1)) {
-                        return std::string(levels[i]);
-                    }
-                }
-            }
         }
     }
     return "none";
@@ -200,9 +199,7 @@ JsonField field_token(const std::string& name, const Json& value, const Numbers&
     return field;
 }
 
-LogLine object_line(const Json& object, const Numbers& numbers, bool track_masks) {
-    Fields fields;
-    flatten(object, "", 0, fields);
+LogLine object_line(const Fields& fields, const Numbers& numbers, bool track_masks) {
     LogLine line;
     auto& json = line.json.emplace();
     constexpr std::array<View, 3> messages{"message", "msg", "event"};
@@ -249,7 +246,14 @@ LogLine parse_line(View line, bool track_masks) {
         Numbers numbers;
         const auto object = numbers.parse(line.substr(start));
         if (object.is_object() && !object.empty()) {
-            return object_line(object, numbers, track_masks);
+            Fields fields;
+            // The reader removed the line ending. Cap the size before multiplying.
+            auto remaining = line.size() > max_flattened_name_bytes / name_expansion_factor
+                                 ? max_flattened_name_bytes
+                                 : line.size() * name_expansion_factor;
+            if (flatten(object, "", 0, fields, remaining)) {
+                return object_line(fields, numbers, track_masks);
+            }
         }
     }
     LogLine result;

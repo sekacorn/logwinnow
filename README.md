@@ -207,13 +207,20 @@ position 3 and `result=declined` at position 4.
   arrays at the start of a line, and objects with extra text use the text rules.
 - The tool joins nested names with dots, as in `http.status`, and sorts the fields by name.
   It expands up to eight nested levels. It uses the last value of a duplicate key.
+- The total size of flattened names cannot exceed 65,536 bytes or four times the line
+  length in bytes, whichever is smaller. The line length excludes the line ending.
+  The tool counts each parent name and counts it again with the dot in each child name
+  before filtering.
+  If the total exceeds the limit, the tool reads the complete line as text in both passes.
 - The tool ignores ASCII letter case for special names. It selects the first string from
   `message`, `msg`, and `event`. It masks this message as text.
 - For severity, it tries `level`, `severity`, `lvl`, `levelname`, `loglevel`, and `log.level` in order.
-  It accepts the severity words below. Numbers 10, 20, 30, 40, 50, and 60 give
-  TRACE, DEBUG, INFO, WARN, ERROR, and FATAL. If none match, it keeps the fields and uses `none`.
+  It accepts the severity words below. Only the JSON integers 10, 20, 30, 40, 50, and 60 give
+  TRACE, DEBUG, INFO, WARN, ERROR, and FATAL. Decimal and exponent forms such as `30.0`
+  and `3e1` do not set the severity. If none match, it keeps the fields and uses `none`.
 - The tool removes the selected message and severity fields. It ignores fields with a last
-  name part of `time`, `ts`, `timestamp`, or `@timestamp`.
+  name part of `time`, `ts`, `timestamp`, or `@timestamp` after flattening.
+  For example, the tool keeps `time.status` in both nested and dotted forms.
 - Each remaining field adds one `name=value` token after the message. Strings use the text
   masks. The tool joins the parts with a space and quotes empty strings and strings with
   multiple parts. Numbers become `<NUM>`, arrays become `<LIST>`, and empty or deeper objects
@@ -253,6 +260,7 @@ See [SPEC.md](SPEC.md) for the matching rules and the report fields.
 
 An invalid byte such as `0xFF` and the literal text `\xFF` look the same in a report.
 A literal `<*>` also looks the same as a wildcard.
+An empty JSON string and a string that contains only two quotation marks look the same.
 
 A change to one word can be difficult to detect in a long message.
 For example, six of the seven words in these lines match.
