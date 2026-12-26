@@ -2,7 +2,7 @@
 
 [![Build and test](https://github.com/sekacorn/logwinnow/actions/workflows/ci.yml/badge.svg)](https://github.com/sekacorn/logwinnow/actions/workflows/ci.yml)
 
-[English](README.md) | [Français](docs/i18n/README.fr.md) | [简体中文](docs/i18n/README.zh-CN.md) | [한국어](docs/i18n/README.ko.md) | [日本語](docs/i18n/README.ja.md) | [العربية](docs/i18n/README.ar.md) | [Español](docs/i18n/README.es.md) | [Português (Brasil)](docs/i18n/README.pt-BR.md)
+[English](README.md) | [Français](https://github.com/sekacorn/logwinnow/blob/main/docs/i18n/README.fr.md) | [简体中文](https://github.com/sekacorn/logwinnow/blob/main/docs/i18n/README.zh-CN.md) | [한국어](https://github.com/sekacorn/logwinnow/blob/main/docs/i18n/README.ko.md) | [日本語](https://github.com/sekacorn/logwinnow/blob/main/docs/i18n/README.ja.md) | [العربية](https://github.com/sekacorn/logwinnow/blob/main/docs/i18n/README.ar.md) | [Español](https://github.com/sekacorn/logwinnow/blob/main/docs/i18n/README.es.md) | [Português (Brasil)](https://github.com/sekacorn/logwinnow/blob/main/docs/i18n/README.pt-BR.md)
 
 Find what changed between two log files. logwinnow ignores timestamps, IDs, and other values that always change. It reports only new messages, missing messages, frequency changes, and new values.
 
