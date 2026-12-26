@@ -1,4 +1,4 @@
-# logwinnow
+# logwinnow 
 
 Compare two log files on Windows, Linux, or macOS.
 Use the first file as the baseline. Use the second file as the candidate.
