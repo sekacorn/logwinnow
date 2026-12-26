@@ -206,6 +206,11 @@ Keep any unit that follows the number.
 For example, `id=42` becomes `id=<NUM>` and `30ms` becomes `<NUM>ms`.
 Keep `utf8`, `x86`, and `task_12` unchanged.
 
+After an ASCII letter or underscore, mask only the digits of a sequence of 10 or more
+ASCII decimal digits as `<NUM>`. The sequence must end at the end of the line or before
+a character other than an ASCII letter, digit, or underscore. Earlier masks take priority.
+For example, `junit16037552288676339478\cobol` becomes `junit<NUM>\cobol`.
+
 Split the result at runs of ASCII white space.
 Keep punctuation and letter case.
 Join template tokens with one space for display.

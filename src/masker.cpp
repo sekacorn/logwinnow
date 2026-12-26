@@ -220,8 +220,16 @@ Match match_id(View s, char previous) {
 
 Match match(View s, char previous) {
     const auto id = match_id(s, previous);
-    if (id.length || word(previous)) {
+    if (id.length || digit(previous)) {
         return id;
+    }
+    if (word(previous)) {
+        constexpr std::size_t minimum_suffix_digits = 10;
+        const auto n = digits(s);
+        if (n >= minimum_suffix_digits && (n == s.size() || !word(s[n]))) {
+            return {n, number_label};
+        }
+        return {0, {}};
     }
     if (s.size() >= 3 && s[0] == '0' && (s[1] == 'x' || s[1] == 'X') && hex(s[2])) {
         std::size_t n = 3;

@@ -174,6 +174,10 @@ The tool replaces timestamps, UUIDs, IP addresses, hexadecimal values, and numbe
 It replaces a hexadecimal ID such as `93ed417` with `<HEX>` even without a prefix.
 The ID must contain at least seven hexadecimal digits, including a decimal digit and a letter
 from A through F in either case. An ASCII letter, digit, or underscore cannot touch either end.
+After an ASCII letter or underscore, the tool replaces 10 or more consecutive decimal
+digits with `<NUM>` if no ASCII letter, digit, or underscore follows them.
+For example, `junit16037552288676339478\cobol` becomes `junit<NUM>\cobol`,
+and `tmp_1766700000123` becomes `tmp_<NUM>`. The hexadecimal ID rule takes priority.
 It splits the line at white space.
 It compares lines that have the same token count, first masked token, and severity.
 It uses the first severity word in the first eight tokens.
