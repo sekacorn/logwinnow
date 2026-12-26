@@ -2,9 +2,9 @@
 
 [![Build and test](https://github.com/sekacorn/logwinnow/actions/workflows/ci.yml/badge.svg)](https://github.com/sekacorn/logwinnow/actions/workflows/ci.yml)
 
-Find what changed between two log files. logwinnow ignores timestamps, IDs,
-and other values that always change. It reports only new messages, missing
-messages, frequency changes, and new values.
+[English](README.md) | [Français](docs/i18n/README.fr.md) | [简体中文](docs/i18n/README.zh-CN.md) | [한국어](docs/i18n/README.ko.md) | [日本語](docs/i18n/README.ja.md) | [العربية](docs/i18n/README.ar.md) | [Español](docs/i18n/README.es.md) | [Português (Brasil)](docs/i18n/README.pt-BR.md)
+
+Find what changed between two log files. logwinnow ignores timestamps, IDs, and other values that always change. It reports only new messages, missing messages, frequency changes, and new values.
 
 ## Example
 
@@ -45,7 +45,6 @@ The exit code is **1** because `--fail-on` selects `new` and `value`.
 
 ## Install
 
-On Windows, Unicode file names require Windows 10 version 1903 or later.
 Download the Windows x64 ZIP and its matching .sha256 file from the
 [GitHub releases page](https://github.com/sekacorn/logwinnow/releases).
 Put both files in a new folder. Open PowerShell in that folder.
@@ -64,6 +63,7 @@ The ZIP includes the program and its documentation. It needs no Visual C++ Redis
 The program is not signed. Windows SmartScreen can show a warning.
 
 To build from source, see [Build and test](#build-and-test).
+On Windows, Unicode file names require Windows 10 version 1903 or later.
 
 ## Usage
 
@@ -196,4 +196,4 @@ UBSAN_OPTIONS=halt_on_error=1 ctest --test-dir build/sanitize --output-on-failur
 
 ## License
 
-Copyright 2026 Sekacorn. See the [Apache License 2.0](LICENSE) and [NOTICE](NOTICE).
+Copyright 2026 Sekacorn. See the [Apache License 2.0](LICENSE) and [NOTICE](NOTICE). The program includes nlohmann/json under the MIT License. See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).

@@ -194,6 +194,9 @@ See [SPEC.md](https://github.com/sekacorn/logwinnow/blob/main/SPEC.md) for the m
 
 ## Limitations and possible improvements
 
+The tool splits text at white space. In languages without spaces between words,
+such as Chinese and Japanese, similar messages can give more results.
+
 An invalid byte such as `0xFF` and the literal text `\xFF` look the same in a report.
 A literal `<*>` also looks the same as a wildcard.
 A value such as `123456B` can look like a hexadecimal ID and become `<HEX>`.
