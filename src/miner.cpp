@@ -24,6 +24,8 @@ std::string Template::text() const {
     return result;
 }
 
+// Look up message token IDs without growing the dictionary. Unseen tokens
+// share an ID that cannot match any fixed token in a stored pattern.
 Miner::Encoded Miner::encode(const Tokens& line) const {
     Encoded result;
     result.reserve(line.size());
@@ -39,6 +41,8 @@ double Miner::similarity(std::size_t id, const Tokens& line) const {
     return pattern.size() == line.size() ? score(pattern, encode(line)) : 0.0;
 }
 
+// Return the fraction of matching positions in two equal-length sequences.
+// If no positions remain after mask exclusion, the score is 1.
 double Miner::score(const Encoded& pattern, const Encoded& line) {
     // Equal mask labels give no evidence of similarity. Exclude them from the
     // denominator. Wildcards stay in the denominator and never add a match.
@@ -56,6 +60,8 @@ double Miner::score(const Encoded& pattern, const Encoded& line) {
     return positions ? static_cast<double>(matches) / static_cast<double>(positions) : 1.0;
 }
 
+// Return the highest-scoring template ID in this leaf, or no ID if every
+// score falls below the similarity limit.
 std::optional<std::size_t> Miner::best(const Leaf& leaf, const Encoded& line) const {
     // Only a fixed, identical template can score 1.
     const auto exact = leaf.exact.find(line);
@@ -75,6 +81,8 @@ std::optional<std::size_t> Miner::best(const Leaf& leaf, const Encoded& line) co
     return selected;
 }
 
+// Within a token-count branch, group lines by first message token, severity,
+// input format, and JSON field names. Field values do not restrict the search.
 static auto leaf_key(const Tokens& line, const std::optional<JsonFields>& json) {
     return std::make_tuple(line.empty() ? std::string{} : line.front(),
                            json ? json->level : severity(line), json.has_value(),

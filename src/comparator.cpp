@@ -8,6 +8,7 @@
 
 namespace logwinnow {
 
+// Use the entire file as the denominator. An empty file has a share of zero.
 static double share(Count n, Count total) {
     return total ? static_cast<double>(n) / static_cast<double>(total) : 0.0;
 }

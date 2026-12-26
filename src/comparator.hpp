@@ -25,6 +25,8 @@ struct Result {
     std::size_t position() const { return values ? values->position : 0; }
 };
 
+// Classify the counted templates and return results in report order.
+// The threshold applies to changes in each template's share of all lines.
 std::vector<Result> compare(const std::vector<Template>& patterns, Counts totals,
                             double threshold = 2, Count minimum = 5);
 

@@ -45,6 +45,7 @@ struct Options {
     std::set<View> failures;
 };
 
+// Parse one finite number. Reject extra characters, including surrounding spaces.
 double number(View value) {
     std::istringstream input{std::string(value)};
     double result = 0;
@@ -54,6 +55,7 @@ double number(View value) {
     return result;
 }
 
+// Add each --fail-on category to the selection. Reject empty or unknown names.
 void categories(Options& options, View list) {
     while (true) {
         const auto comma = list.find(',');
@@ -69,6 +71,7 @@ void categories(Options& options, View list) {
     }
 }
 
+// Validate the command and select help, version, or comparison before opening files.
 Options parse(const std::vector<View>& args) {
     Options options;
     // Check the entire command first. An early return for --help could hide a misplaced --version.
@@ -132,6 +135,8 @@ Options parse(const std::vector<View>& args) {
     return options;
 }
 
+// Compare both logs and write the full report. Return 1 if any result matches
+// --fail-on. The selection affects the exit code only.
 int run(const Options& options) {
     Miner miner(options.similarity);
     const auto totals = mine(miner, options.baseline, options.candidate);
@@ -161,6 +166,8 @@ int run(const Options& options) {
 
 } // namespace
 
+// Dispatch the command and check both output streams. Report errors on stderr
+// and return 2 so scripts can distinguish a failed command from a detected change.
 int main(int argc, char** argv) {
     try {
         const std::vector<View> args(argv + 1, argv + argc);

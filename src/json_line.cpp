@@ -114,11 +114,15 @@ struct Numbers {
         return Json::parse(input, nullptr, false);
     }
 
+    // Recover the original spelling of a number from the index stored by parse.
+    // The returned view is valid only while the input buffer remains unchanged.
     View get(const Json& value) const {
         return literals.at(value.get<std::size_t>());
     }
 };
 
+// Map dotted names to values in the source object. Keep deeper objects as
+// single fields at the depth limit. Return false if the name budget runs out.
 bool flatten(const Json& object, const std::string& parent, unsigned depth,
              Fields& fields, std::size_t& remaining) {
     for (auto it = object.begin(); it != object.end(); ++it) {
@@ -143,6 +147,8 @@ bool flatten(const Json& object, const std::string& parent, unsigned depth,
     return true;
 }
 
+// Resolve a severity word or integer code. Return "none" so the caller can
+// try the next field when the value is unknown.
 std::string level_of(const Json& value, const Numbers& numbers) {
     if (value.is_string()) {
         return severity({value.get_ref<const std::string&>()});
@@ -157,6 +163,8 @@ std::string level_of(const Json& value, const Numbers& numbers) {
     return "none";
 }
 
+// Build one name=value token and its mask flags. Preserve strings and integers
+// in status and code fields so changes such as HTTP 200 to 500 remain visible.
 JsonField field_token(const std::string& name, const Json& value, const Numbers& numbers) {
     const bool status = status_name(last_part(name));
     JsonField field{name + "=", false, status};
@@ -199,6 +207,8 @@ JsonField field_token(const std::string& name, const Json& value, const Numbers&
     return field;
 }
 
+// Select the message and severity by field priority. Convert the remaining
+// fields to tokens in sorted name order so input key order cannot affect matching.
 LogLine object_line(const Fields& fields, const Numbers& numbers, bool track_masks) {
     LogLine line;
     auto& json = line.json.emplace();

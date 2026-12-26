@@ -35,6 +35,8 @@ bool shape(View s, View pattern) {
                       [](char p, char c) { return p == '#' ? digit(c) : p == c; });
 }
 
+// Return the length of a leading calendar or syslog timestamp, or zero.
+// The check recognizes the format without validating the calendar date.
 std::size_t timestamp(View s) {
     std::size_t pos = 0;
     if (shape(s, "####-##-## ") || shape(s, "####-##-##T")) {
@@ -123,6 +125,8 @@ int fields(View s, bool allow_ipv4) {
     }
 }
 
+// Check the complete IPv6 candidate, including an optional compressed run
+// of zero fields and an optional IPv4 suffix.
 bool ipv6(View s) {
     if (s.find(':') == View::npos || std::none_of(s.begin(), s.end(), digit)) {
         return false;
@@ -140,6 +144,8 @@ bool boundary(View tail) {
     return tail.empty() || (!word(tail.front()) && tail.front() != ':');
 }
 
+// Return the length of the address prefix, or zero. Leave an IPv4 port
+// for the number scanner so the report shows <IP>:<NUM>.
 std::size_t address(View s) {
     if (const auto n = ipv4(s)) {
         const auto tail = s.substr(n);
@@ -164,6 +170,8 @@ std::size_t address(View s) {
     return 0;
 }
 
+// Measure a hexadecimal ID without a prefix. The caller checks the left
+// boundary. This scan checks the right boundary and requires both digits and letters.
 std::size_t hex_id(View s) {
     constexpr std::size_t minimum_length = 7;
     if (s.size() < minimum_length) {
@@ -197,6 +205,8 @@ struct Match {
     View label;
 };
 
+// Try timestamps, UUIDs, addresses, and unprefixed hexadecimal IDs in that order.
+// The sign check also uses this search to look one character ahead.
 Match match_id(View s, char previous) {
     if (const auto n = timestamp(s)) {
         return {n, time_label};
@@ -218,6 +228,8 @@ Match match_id(View s, char previous) {
     return {0, {}};
 }
 
+// Select the first applicable mask at the current byte. A zero length tells
+// the tokenizer to copy that byte unchanged and try again at the next byte.
 Match match(View s, char previous) {
     const auto id = match_id(s, previous);
     // Try a decimal mask only at the first digit of a run. Retrying at each digit

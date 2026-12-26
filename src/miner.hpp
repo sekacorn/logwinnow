@@ -36,6 +36,8 @@ struct PositionValues {
     Count total = 0;
     bool more = false;
 
+    // Collect distinct baseline tokens or count new candidate values at this position.
+    // For a JSON field, value_start skips the name and '=' in the digit check.
     void observe(const std::string& token, bool candidate, bool masked,
                  std::size_t value_start = 0, bool allow_digits = false);
 };
@@ -47,6 +49,7 @@ struct Template {
     std::string severity = "none";
     std::vector<PositionValues> wildcards = {};
     Tokens field_names = {};
+    // Join tokens for display. Keep the field name when a JSON value becomes a wildcard.
     std::string text() const;
 };
 
@@ -55,8 +58,12 @@ struct Template {
 class Miner {
 public:
     explicit Miner(double minimum = 0.7) : limit(minimum) {}
+    // Score message tokens against one pattern. Different token counts give zero.
     double similarity(std::size_t id, const Tokens& line) const;
+    // First pass. Generalize the best match or create a template if none qualifies.
     void learn(const Tokens& line, const std::optional<JsonFields>& json = {});
+    // Second pass. Update the selected record's counts and values. Candidate
+    // lines require one mask flag per message token. A missing match raises an error.
     void count(const Tokens& line, const std::filesystem::path& path, bool candidate,
                const std::vector<bool>& masked, const std::optional<JsonFields>& json = {});
     const std::vector<Template>& templates() const { return records; }
@@ -91,6 +98,8 @@ private:
     std::optional<std::size_t> best(const Leaf& leaf, const Encoded& line) const;
 };
 
+// Read each file twice. Return the line totals and leave the completed
+// report records in miner.templates() for compare().
 Counts mine(Miner& miner, const std::filesystem::path& baseline,
             const std::filesystem::path& candidate);
 

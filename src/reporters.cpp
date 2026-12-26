@@ -10,6 +10,8 @@
 namespace logwinnow {
 namespace {
 
+// Return the byte length of the first UTF-8 character in a nonempty view.
+// Zero tells the caller to escape one invalid byte and resume at the next byte.
 // Reject overlong sequences, UTF-16 surrogates and values above U+10FFFF.
 std::size_t utf8_length(std::string_view s) {
     const auto first = static_cast<unsigned char>(s.front());
@@ -36,12 +38,15 @@ std::size_t utf8_length(std::string_view s) {
     return n;
 }
 
+// Identify controls that can change line breaks or the display order of log text.
 bool unsafe_unicode(unsigned code) {
     return (code >= 0x80 && code <= 0x9f) || code == 0x061c ||
            code == 0x200e || code == 0x200f ||
            (code >= 0x2028 && code <= 0x202e) || (code >= 0x2066 && code <= 0x2069);
 }
 
+// Escape log content for the selected format. The caller supplies any JSON
+// quotation marks so the same routine can write unquoted text reports.
 void write_string(std::ostream& out, std::string_view s, bool json) {
     constexpr std::string_view hex = "0123456789ABCDEF";
     while (!s.empty()) {
@@ -88,6 +93,8 @@ void write_string(std::ostream& out, std::string_view s, bool json) {
     }
 }
 
+// Write one wildcard position, its baseline values, and the counts for the
+// retained new values. The more_values flag indicates an incomplete list.
 void write_values(std::ostream& out, const PositionValues& values, bool json) {
     out << (json ? ",\"position\":" : "  position=") << values.position
         << (json ? ",\"baseline_values\":[" : "  baseline_values=[");

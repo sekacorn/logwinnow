@@ -29,6 +29,8 @@ struct LogLine {
     std::optional<JsonFields> json;
 };
 
+// Parse a nonempty JSON object or process the entire line as text if parsing
+// or flattening fails. Set track_masks when counting candidate message tokens.
 LogLine parse_line(std::string_view line, bool track_masks = false);
 
 } // namespace logwinnow
