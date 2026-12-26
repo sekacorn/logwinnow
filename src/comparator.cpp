@@ -35,6 +35,8 @@ std::vector<Result> compare(const std::vector<Template>& patterns, Counts totals
         } else if (!b) {
             result.category = Category::missing;
         } else {
+            // A shared template can produce one result per changed position
+            // and a separate frequency result. Evaluate the two rules independently.
             for (const auto& values : patterns[id].wildcards) {
                 const auto distinct = values.baseline.size();
                 // Divide to avoid overflow in minimum * distinct.

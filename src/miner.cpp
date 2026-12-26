@@ -40,6 +40,8 @@ double Miner::similarity(std::size_t id, const Tokens& line) const {
 }
 
 double Miner::score(const Encoded& pattern, const Encoded& line) {
+    // Equal mask labels give no evidence of similarity. Exclude them from the
+    // denominator. Wildcards stay in the denominator and never add a match.
     std::size_t matches = 0;
     std::size_t positions = line.size();
     for (std::size_t i = 0; i < line.size(); ++i) {
@@ -146,6 +148,8 @@ void PositionValues::observe(const std::string& token, bool candidate, bool mask
         (!allow_digits && token.find_first_of("0123456789", value_start) != std::string::npos)) {
         return;
     }
+    // The report limits the list of distinct values, but its count includes
+    // every line with a new value, even after the list fills up.
     ++total;
     for (auto& item : added) {
         if (item.value == token) {
@@ -183,6 +187,8 @@ void Miner::count(const Tokens& line, const std::filesystem::path& path, bool ca
                         : *fixed == json->fields[i - line.size()].token;
                     if (!same) {
                         record.wildcards.push_back({i + 1});
+                        // Earlier baseline matches all had this fixed value. If none
+                        // matched, the first pass may have learned it from the candidate.
                         if (record.counts.baseline) {
                             record.wildcards.back().baseline.push_back(std::move(*fixed));
                         }

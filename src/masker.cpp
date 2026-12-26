@@ -220,10 +220,13 @@ Match match_id(View s, char previous) {
 
 Match match(View s, char previous) {
     const auto id = match_id(s, previous);
+    // Try a decimal mask only at the first digit of a run. Retrying at each digit
+    // would scan the same suffix repeatedly when a trailing letter blocks the mask.
     if (id.length || digit(previous)) {
         return id;
     }
     if (word(previous)) {
+        // The digit check above leaves only an ASCII letter or underscore here.
         constexpr std::size_t minimum_suffix_digits = 10;
         const auto n = digits(s);
         if (n >= minimum_suffix_digits && (n == s.size() || !word(s[n]))) {

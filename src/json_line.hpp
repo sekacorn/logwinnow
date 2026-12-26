@@ -17,6 +17,8 @@ struct JsonField {
 
 struct JsonFields {
     std::string level = "none";
+    // The leaf key uses the sorted names. Each fields[i] holds the value
+    // and mask information for names[i] in that same order.
     Tokens names;
     std::vector<JsonField> fields;
 };

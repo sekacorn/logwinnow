@@ -26,6 +26,7 @@ struct NewValue {
 
 struct PositionValues {
     static constexpr std::size_t max_stable_values = 3;
+    // One extra distinct value proves the position is unstable for the rest of the pass.
     static constexpr std::size_t baseline_storage_limit = max_stable_values + 1;
     static constexpr std::size_t max_new_values = 5;
 
@@ -49,6 +50,8 @@ struct Template {
     std::string text() const;
 };
 
+// Learn from both files before counting either file. During counting, finish
+// the baseline first so each position's stability is known before candidate checks.
 class Miner {
 public:
     explicit Miner(double minimum = 0.7) : limit(minimum) {}
@@ -74,6 +77,8 @@ private:
     static constexpr TokenId wildcard{0, false};
     static constexpr TokenId unknown{1, false};
     std::unordered_map<std::string, TokenId> dictionary;
+    // A template ID indexes both patterns and records. During counting, patterns
+    // stay fixed for selection while records can gain wildcards for the report.
     std::vector<Encoded> patterns;
     Encoded encode(const Tokens& line) const;
     static double score(const Encoded& pattern, const Encoded& line);

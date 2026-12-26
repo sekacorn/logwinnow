@@ -62,6 +62,8 @@ void write_string(std::ostream& out, std::string_view s, bool json) {
         const auto n = utf8_length(s);
         if (!n || c < 32 || c == 127) {
             if (json) {
+                // JSON has no byte escape. Escape the backslash so a JSON parser
+                // returns literal text such as "\xFF" for an invalid input byte.
                 out << (!n ? "\\\\x" : "\\u00");
             } else {
                 out << "\\x";

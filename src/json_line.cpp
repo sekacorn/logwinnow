@@ -208,6 +208,8 @@ LogLine object_line(const Fields& fields, const Numbers& numbers, bool track_mas
     auto level = fields.end();
     auto message_rank = messages.end();
     auto level_rank = levels.end();
+    // Each search stops before the current choice. Only a higher priority name
+    // can replace it, so the first field in sorted order wins a tie.
     for (auto it = fields.begin(); it != fields.end(); ++it) {
         const auto name = lower(it->first);
         const auto m = std::find(messages.begin(), message_rank, name);
@@ -256,6 +258,8 @@ LogLine parse_line(View line, bool track_masks) {
             }
         }
     }
+    // If flattening exceeded its budget, discard all partial fields. Both passes
+    // must tokenize the same original line to find the same leaf.
     LogLine result;
     result.message = tokenize(line, track_masks ? &result.masked : nullptr);
     return result;

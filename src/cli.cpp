@@ -71,6 +71,7 @@ void categories(Options& options, View list) {
 
 Options parse(const std::vector<View>& args) {
     Options options;
+    // Check the entire command first. An early return for --help could hide a misplaced --version.
     if (std::find(args.begin(), args.end(), "--version") != args.end()) {
         if (args.size() != 1) {
             throw std::invalid_argument("Use --version alone");
